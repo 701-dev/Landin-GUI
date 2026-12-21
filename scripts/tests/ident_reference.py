@@ -42,6 +42,7 @@ CASES = {
     "REF_FORM_OK": child(child(ROOT, b"form"), b"ok"),
     "REF_INDEX_0": indexed(ROOT, 0),
     "REF_INDEX_258": indexed(ROOT, 258),
+    "REF_INDEX_WIDE": indexed(ROOT, 0x0102030405060708),
 }
 
 if __name__ == "__main__":

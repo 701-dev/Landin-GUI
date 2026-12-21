@@ -16,6 +16,7 @@ end test_child_matches_reference
 test_indexed_matches_reference: (inout each: test.case) -> none =
     test.equal_u64(each, u64(indexed(root(), 0)), 0xdb1c6b5b6f58d93f)
     test.equal_u64(each, u64(indexed(root(), 258)), 0xd7d461bf07a67222)
+    test.equal_u64(each, u64(indexed(root(), 0x0102030405060708)), 0x2fead6f5ad50c607)
 end test_indexed_matches_reference
 
 test_same_inputs_same_id: (inout each: test.case) -> none =
@@ -28,10 +29,17 @@ test_different_inputs_differ: (inout each: test.case) -> none =
     test.check(each, child(root(), "a") <> child(child(root(), "form"), "a"), "the parent takes part")
     test.check(each, indexed(root(), 1) <> child(root(), "1"), "an index is not its digits as a key")
     test.check(each, indexed(root(), 0) <> child(root(), ""), "index zero is not the empty key")
-    test.check(each, indexed(root(), 1) <> indexed(root(), 256), "every byte of the index takes part")
+    mut shift: u64 = 0
+    while shift < 64 do
+        test.check(each, indexed(root(), 0) <> indexed(root(), u64(1) << shift), "every byte of the index takes part")
+        shift = shift + 8
+    end while
 end test_different_inputs_differ
 
 test_nothing_is_absent: (inout each: test.case) -> none =
+    test.equal_u64(each, u64(absent()), 0)
+    test.equal_u64(each, u64(finish(0)), 1)
+    test.equal_u64(each, u64(finish(2)), 2)
     test.check(each, child(root(), "") <> absent(), "a child is not absent")
     test.check(each, indexed(root(), 0) <> absent(), "an indexed child is not absent")
     test.check(each, child(absent(), "x") <> absent(), "a child of absent is not absent")

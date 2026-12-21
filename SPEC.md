@@ -19,7 +19,8 @@ twice.
 the same widget's when they are equal. Zero is the absent id, which means
 no widget: `ident.absent` gives it, and `ident.root`, `ident.child` and
 `ident.indexed` never do. Pinned by `test_nothing_is_absent` in
-`ident/ident_test.ldn`.
+`ident/ident_test.ldn`, which also holds that a final state of zero
+gives the id 1.
 
 [0020] The id of the root of a tree is 0xcbf29ce484222325 in every
 program. Pinned by `test_root_is_fixed`.

@@ -41,7 +41,7 @@ refine build     # checks every module of the package
 refine test      # runs every module's tests
 ```
 
-The package is `dev701/gui` for now, and that name will change.
+The package is `dev701/gui`. That name is provisional.
 
 ## Where to read more
 
