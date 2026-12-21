@@ -126,6 +126,14 @@ export function wire(element, stop, core, redraw) {
   }
 }
 
+// Tab where no widget's element has focus, as on a page just loaded, goes
+// to the core as well: focus is the core's from the first key.
+export function wireDocument(core, redraw) {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.defaultPrevented) { e.preventDefault(); core.key(e.shiftKey ? 2 : 1); redraw(); }
+  });
+}
+
 // Focus the element of the node the core says is focused, without
 // sending that focus back to the core.
 export function follow(elements, frame) {
@@ -143,11 +151,9 @@ export function log(what) { events.push(what); }
 
 // The direction the browser resolves for a run, as `dir=auto` gives an
 // element (Unicode's P2 and P3).  A canvas has no automatic direction, so
-// the canvas form asks a detached probe element, and keeps the answers.
-const directions = new Map();
+// the canvas form asks one hidden probe element in the page, each time.
 let probe = null;
 export function resolvedRtl(text) {
-  if (directions.has(text)) return directions.get(text);
   if (!probe) {
     probe = document.createElement('span');
     probe.dir = 'auto';
@@ -155,7 +161,5 @@ export function resolvedRtl(text) {
     document.body.append(probe);
   }
   probe.textContent = text;
-  const rtl = probe.matches(':dir(rtl)');
-  directions.set(text, rtl);
-  return rtl;
+  return probe.matches(':dir(rtl)');
 }

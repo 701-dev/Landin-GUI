@@ -1,7 +1,7 @@
 // The second form: each widget node is an element, laid out and drawn by
 // the browser.  The core still builds the frame and owns focus and the
 // application's state; the drawing list is not used.
-import { load, wire, follow, STOP, events } from './form.js';
+import { load, wire, wireDocument, follow, STOP, events } from './form.js';
 
 const core = await load('form.wasm');
 const form = document.getElementById('form');
@@ -51,6 +51,7 @@ function redraw() {
   follow(elements, last);
 }
 
+wireDocument(core, redraw);
 redraw();
 // Nothing of the drawing list is painted here; the count says so.
 window.form = { core, frame: () => last, events, redraw, painted: { commands: 0, texts: [] } };

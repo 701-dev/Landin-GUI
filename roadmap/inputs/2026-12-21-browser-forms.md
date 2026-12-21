@@ -26,7 +26,10 @@ differ only in what they do with a frame:
 `spikes/browser/build.sh` builds the core, `serve.sh` serves both pages
 and `check.sh` runs `check.mjs`, which drives both in Chromium over the
 DevTools protocol and writes `spikes/browser/evidence/results.json` and
-two captures of each form.
+two captures of each form. The run fails, rather than recording less, when a
+tree lacks the named field or button within five seconds or a step of
+the keys-only run does not move focus or count a press as keys should;
+four runs in a row passed before these results were kept.
 
 ## The points
 
@@ -40,8 +43,8 @@ two captures of each form.
 | Placing a caret from measurements | canvas prefixes are wrong inside the Hebrew run, offsets 5 to 8, by up to 31 px | not needed: the browser places it | the same table; outside the run the two agree within 0.02 px |
 | The field's room | an edit past 256 bytes of UTF-8 (255 `a` and `ש`, a paste of 1,020) is refused whole; 254 `a` and `ש`, 256 bytes, is kept | identical | `Input.insertText` over a selection; element and core values compared, no U+FFFD, no page error |
 | Direction of a run | `١abc` (an Arabic-Indic digit first) left to right, focused in the `input` and drawn on the canvas | left to right in the `input` | `:dir(rtl)` on the `input`; the direction the canvas was given, recorded as it paints |
-| Drawing list shared | all 9 commands of a frame painted | 0 of 9 painted; 3 nodes used | each page counts the commands it paints, as it paints them |
-| Size loaded | 21,043 bytes, 8,237 compressed | 19,269 bytes, 7,562 compressed | file sizes, gzip level 9; the core is 9,011 bytes in both |
+| Drawing list shared | all 9 commands of a frame painted | 0 of 9 painted; 3 nodes used | the canvas page counts each rectangle, ring and text as it paints it; the elements page has no painting code, so its 0 is by reading the code |
+| Size loaded | 21,380 bytes, 8,305 compressed | 19,529 bytes, 7,628 compressed | file sizes, gzip level 9; the core is 9,011 bytes in both |
 
 Both pages ran the form by keys alone, in a page of its own with no
 pointer event (`keysOnly` in the results): Tab to the field, typing
@@ -63,7 +66,7 @@ has focus.
 What separates the two is the rest. The canvas page draws from the same
 drawing list every other target receives; the elements page used none of
 it, so each widget would be drawn a second time in CSS, with the theme
-in two places. The canvas way costs 1.8 KB more, 0.7 KB compressed, for
+in two places. The canvas way costs 1.9 KB more, 0.7 KB compressed, for
 its rasterizer, measured on this one form. By reading the code, the
 rasterizer grows with the kinds of drawing command and the elements page
 with the kinds of widget; how each grows was not measured.
@@ -75,7 +78,7 @@ with the kinds of widget; how each grows was not measured.
   mailbox and the second call for measurement work round it (Q-32).
 - A canvas has no automatic direction. A first-strong test of the page's
   own got `١abc` wrong, taking a weak digit for a strong letter; the
-  page now asks a detached element with `dir=auto` (`resolvedRtl` in
+  page now asks a hidden probe element in the page with `dir=auto` (`resolvedRtl` in
   `site/form.js`). Canvas `fillText` then orders the mixed run
   correctly, as the captures show.
 - The core first cut a long value at its 256 bytes, which could split a

@@ -683,7 +683,7 @@
    "requests": 2,
    "paintedCommands": 0,
    "labelWidth": 160,
-   "calls": 51
+   "calls": 52
   }
  },
  "keysOnly": {
@@ -798,12 +798,12 @@
     "form.js",
     "form.wasm"
    ],
-   "raw": 21043,
-   "gzip": 8237,
+   "raw": 21380,
+   "gzip": 8305,
    "each": {
     "canvas.html": 1075,
-    "canvas.js": 3683,
-    "form.js": 7274,
+    "canvas.js": 3802,
+    "form.js": 7492,
     "form.wasm": 9011
    }
   },
@@ -814,12 +814,12 @@
     "form.js",
     "form.wasm"
    ],
-   "raw": 19269,
-   "gzip": 7562,
+   "raw": 19529,
+   "gzip": 7628,
    "each": {
     "dom.html": 1070,
-    "dom.js": 1914,
-    "form.js": 7274,
+    "dom.js": 1956,
+    "form.js": 7492,
     "form.wasm": 9011
    }
   }

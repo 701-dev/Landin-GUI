@@ -46,9 +46,11 @@ async function devtoolsPort() {
   throw new Error('Chromium did not start:\n' + stderr);
 }
 
+// A blank tab, then the page: the error hook is in place before the page's
+// first script, and the caller waits for the page it asked for.
 async function page(url) {
   const port = await devtoolsPort();
-  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?${url}`, { method: 'PUT' })).json();
+  const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   let next = 0;
@@ -71,7 +73,30 @@ async function page(url) {
     if (r.exceptionDetails) throw new Error(expression + ': ' + JSON.stringify(r.exceptionDetails));
     return r.result.value;
   };
-  return { send, evaluate, close: () => socket.close() };
+  await send('Page.enable');
+  // Each tab behaves as the focused one, so that its first key is not lost.
+  await send('Page.bringToFront');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.errors = []; addEventListener('error', (e) => errors.push(String(e.message)));" });
+  await send('Page.navigate', { url });
+  await evaluate(`new Promise((resolve, reject) => { const until = Date.now() + 10000;
+    const t = () => (location.href === ${JSON.stringify(url)} && window.form) ? resolve() : Date.now() > until ? reject(new Error('page not ready')) : setTimeout(t, 20); t(); })`);
+  // Closing ends the tab itself, so that no earlier tab keeps the focus.
+  const close = async () => { socket.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); };
+  return { send, evaluate, close };
+}
+
+// The accessibility tree once it holds the named field and button, within
+// five seconds; otherwise the run fails with what the tree held.
+async function axReady(p, what) {
+  const until = Date.now() + 5000;
+  for (;;) {
+    const summary = axSummary((await p.send('Accessibility.getFullAXTree')).nodes);
+    const named = (role, name) => summary.some((n) => n.role === role && n.name === name);
+    if (named('textbox', 'שם מלא (Full name)') && named('button', 'Send')) return summary;
+    if (Date.now() > until) throw new Error(`${what}: no named textbox and button in ${JSON.stringify(summary)}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 const key = async (p, name, code, vk, modifiers = 0) => {
@@ -90,13 +115,8 @@ function axSummary(nodes) {
 async function check(form) {
   const p = await page(`${origin}/${form}.html`);
   const result = { form };
-  await p.send('Page.enable');
-  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.errors = []; addEventListener('error', (e) => errors.push(String(e.message)));" });
-  await p.send('Page.reload');
   await p.send('Accessibility.enable');
-  await p.evaluate('new Promise((r) => { const t = () => window.form ? r() : setTimeout(t, 20); t(); })');
-  await p.send('Page.bringToFront');
-  result.axInitial = axSummary((await p.send('Accessibility.getFullAXTree')).nodes);
+  result.axInitial = await axReady(p, form + ' before input');
 
   // Keys alone: Tab to the field.
   await key(p, 'Tab', 'Tab', 9);
@@ -127,7 +147,7 @@ async function check(form) {
     await key(p, 'ArrowRight', 'ArrowRight', 39);
   }
   result.caretByArrows = { element: carets.map((c) => c[0]), core: carets.map((c) => c[1]) };
-  result.axTyped = axSummary((await p.send('Accessibility.getFullAXTree')).nodes);
+  result.axTyped = await axReady(p, form + ' after typing');
 
   // A pointer placing the caret: a click at each pixel column of the field's text.
   result.caretByPointer = await p.evaluate(`(() => {
@@ -215,16 +235,16 @@ async function check(form) {
   await settle(p);
   const shot = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 400, height: 180, scale: 1 } });
   fs.writeFileSync(path.join(here, 'evidence', `${form}-field-focused.png`), Buffer.from(shot.data, 'base64'));
-  p.close();
+  await p.close();
   return result;
 }
 
 // The form by keys alone, in a page of its own: no pointer event at all.
 async function keysOnly(form) {
   const p = await page(`${origin}/${form}.html`);
-  await p.send('Page.enable');
-  await p.evaluate('new Promise((r) => { const t = () => window.form ? r() : setTimeout(t, 20); t(); })');
-  await p.send('Page.bringToFront');
+  // Input sent before the page's first frame is shown can be dropped.
+  await settle(p);
+  await settle(p);
   const steps = [];
   const look = async (what) => { await settle(p); steps.push({ after: what, ...(await p.evaluate(`({ active: document.activeElement.tagName,
     coreFocus: (window.form.frame().nodes.find((n) => n.focused) || {}).role || null,
@@ -236,7 +256,11 @@ async function keysOnly(form) {
   await key(p, 'Tab', 'Tab', 9); await look('Tab');
   await key(p, 'Tab', 'Tab', 9, 8); await look('Shift+Tab');
   await key(p, ' ', 'Space', 32); await look('Space');
-  p.close();
+  await p.close();
+  // The run is the evidence only if every step did what keys should do.
+  const expect = ['textbox', 'textbox', 'button', 'button', 'textbox', 'button', 'button'];
+  const sent = [0, 0, 0, 1, 1, 1, 2];
+  steps.forEach((s, i) => { if (s.coreFocus !== expect[i] || s.sent !== sent[i]) throw new Error(`${form} keys only, step ${i} (${s.after}): ${JSON.stringify(s)}`); });
   return steps;
 }
 

@@ -2,7 +2,7 @@
 // drawing list; a parallel tree of elements, positioned over the canvas,
 // carries accessibility and pointer input, and its input element is the
 // real one the browser edits and composes in.
-import { load, wire, follow, resolvedRtl, THEME, STOP, events } from './form.js';
+import { load, wire, wireDocument, follow, resolvedRtl, THEME, STOP, events } from './form.js';
 
 const core = await load('form.wasm');
 const canvas = document.getElementById('canvas');
@@ -24,17 +24,20 @@ function measure(text) {
 const painted = { commands: 0, texts: [] };
 function paint(draw) {
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  painted.commands = draw.length;
+  painted.commands = 0;
   painted.texts = [];
   for (const c of draw) {
     if (c.op === 'rect') {
+      painted.commands += 1;
       context.fillStyle = THEME.colours[c.colour];
       context.fillRect(c.x, c.y, c.w, c.h);
     } else if (c.op === 'ring') {
+      painted.commands += 1;
       context.strokeStyle = THEME.ring;
       context.lineWidth = 2;
       context.strokeRect(c.x + 1, c.y + 1, c.w - 2, c.h - 2);
     } else if (c.op === 'text') {
+      painted.commands += 1;
       const rtl = resolvedRtl(c.text);
       context.save();
       context.beginPath();
@@ -99,5 +102,6 @@ function redraw() {
   follow(elements, last);
 }
 
+wireDocument(core, redraw);
 redraw();
 window.form = { core, frame: () => last, events, measure, redraw, painted };
