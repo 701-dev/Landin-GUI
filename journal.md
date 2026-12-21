@@ -1,0 +1,13 @@
+- 2026-12-21T15:52Z started from 4f8f4fcadc36 in /home/jan/src/Landin-GUI-r1-20
+- 2026-12-21T15:53Z refine 0.2.15 (store path 1yz4ww79) builds, tests (6 pass) and fmt --check passes on the package; fmt --check exits 1 on a misformatted copy, so it serves as the lint. --filter TEXT selects one test.
+- 2026-12-21T15:53Z Pin: take Landin as a flake input (its default package is the published refine-bin, fetched by sha256), locked by flake.lock at rev 1d067f6fa; not following our nixpkgs, so the store path is the one Landin's cache and this host already hold. Alternative, copying Landin's fetch derivation into ours, rejected: a second copy of the packaging to drift.
+- 2026-12-21T15:54Z Gate commands go through wrappers scripts/py and scripts/refine: item.py runs them with shell=True and inherits whatever PATH launched it, so a bare python3/refine fails on a host without them unless item.py happened to start inside nix develop. scripts/refine prefers refine on PATH, as scripts/py does.
+- 2026-12-21T15:57Z D-16 written; scripts/tests/test_gate.py pins it. Friction fixed: nix develop's 'Git tree is dirty' warning on every scripts/py call (and in gate logs) silenced with --option warn-dirty false in both wrappers. Landin publishes no x86_64-darwin compiler; the shell there has the process tools alone.
+- 2026-12-21T15:58Z merged origin/main; the tree is new and needs its own gate
+- 2026-12-21T15:58Z Main moved (Q-3 answered: origin is github.com/701-dev/Landin-GUI, Actions runs gate.yml). Stopped the gate on 42b25f1 before it recorded anything, merged main (59fdbc1, clean). CI clause now applies; docs updated to say Actions runs the workflow.
+- 2026-12-21T15:59Z gate passed on 5c4ac86db6d5, log /home/jan/src/Landin-GUI/.git/items/R1.20/runs/gate-5c4ac86db6d5-1.log
+- 2026-12-21T16:00Z gate passed on 5c4ac86 (tree 95cc5f2c8eed). GitHub Actions run 50840256671 on r1-20 at 5c4ac86: success; refine came through scripts/refine -> nix develop on the runner, all five commands ran (6 tests passed). Runner warns Node 20 actions (checkout@v4, setup-python@v5) are deprecated.
+- 2026-12-21T16:00Z review by codex/gpt-6.3-astra: passed on 5c4ac86db6d5, findings /home/jan/src/Landin-GUI/.git/items/R1.20/reviews/1.md
+- 2026-12-21T16:01Z promoted to main at 5c4ac86db6d5 via R1.20
+- 2026-12-21T16:03Z promoted 5c4ac86 to main and origin; Actions run 50840802846 on main at 5c4ac86: success. Review passed (codex/gpt-6.3-astra) with two low findings left open: README's Nix line omits x86_64-darwin; Done omits the warn-dirty fix.
+- 2026-12-21T16:03Z finished: worktree and branch removed
