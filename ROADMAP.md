@@ -271,3 +271,97 @@ Claimed when both trials have their decisions: the platform layer's
 shape on macOS and in the browser is then settled by evidence.
 
 Claimed: 2026-12-21
+
+## R3 — The headless core and first widgets
+
+Build the platform-independent core of `dev701/gui` in Landin, and the
+first widgets on it. Nothing here needs a window: every item runs
+headless under `refine test`, on both profiles, the `panel` (128 by 64,
+one bit, three to five keys or a rotary encoder) and the `host` (a
+desktop or a browser), and shows what is refused when bounded storage is
+full and what happens when the focused widget disappears. D-6 to D-14,
+D-36 and D-56 frame it; `roadmap/inputs/2026-12-21-literature-design-input.md`
+is its design input, and each item reads the sections it names there
+and decides what it takes in its own decision.
+
+### R3.10 — Frame step, bounded state store and output lists
+
+Status: planned
+Depends on: R2.10, R2.20
+
+Specify in `SPEC.md` and implement the frame's lifecycle. The caller
+supplies a bounded frame arena and a bounded persistent state store
+keyed by id, with rules for admission, refusal when it is full,
+retirement, and the parent and order of each focusable widget kept for
+focus repair. A frame takes the input events and the frame's time, and
+gives bounded output lists: the drawing commands, the requests (a
+`wake_at` time, the input method's, focus) and a bounded accessibility
+snapshot that survives the reset of the frame arena. The input's
+sections "Bounded interaction state", "Time is an input, a wake request
+an output" and "Accessibility within a budget" bear on it.
+Exit evidence: `SPEC.md` rules and the tests that pin the lifecycle,
+refusal when storage is exhausted, retirement and the snapshot's
+survival, passing under `scripts/refine test`.
+
+### R3.20 — Focus, keyboard and panel-encoder routing
+
+Status: planned
+Depends on: R3.10
+
+Specify in `SPEC.md` and implement focus in two tiers, a `focused_id`
+and in each composite an `active_child_id`; deterministic repair when
+the focused widget disappears or becomes disabled; input gated by a
+modal; and abstract navigation actions that serve both a desktop's
+`Tab` and arrows and a panel's three to five keys or rotary encoder. The
+input's sections "Focus and keys", "The panel's key model" and "Bounded
+interaction state" bear on it.
+Exit evidence: `SPEC.md` rules and headless tests that pin focus
+traversal, a composite's roving focus and active descendant, repair on
+disappearance and on disabling, modal gating and navigation by a panel's
+encoder, passing under `scripts/refine test`.
+
+### R3.30 — Layout, text-measure boundary and theme tokens
+
+Status: planned
+Depends on: R3.10
+
+Specify in `SPEC.md` and implement bounded layout: alignment to the
+logical start and end, a hook for mirroring in right-to-left text,
+reflow, and clipping with an explicit overflow status. Add the
+interface through which the caller measures text (D-8), stubbed in
+headless tests, and the two sets of theme tokens: the `panel`'s, whose
+1-bit state table gives each state a channel of its own, and the
+`host`'s, neutral grey, accent and highlight after System 7, Mac OS 8
+and BeOS. The input's sections "Sizes are tokens, not numbers", "The
+panel's 1-bit state table", "Layout and appearance", "Theme and chrome"
+and "Overflow and truncation" bear on it.
+Exit evidence: `SPEC.md` rules and headless tests that pin layout,
+overflow reporting, the stubbed text measure, the `host` tokens'
+contrast and the distinctness of each state on one bit, passing under
+`scripts/refine test`.
+
+### R3.40 — First widgets: label, button, checkbox and single-line text field
+
+Status: planned
+Depends on: R3.20, R3.30
+
+Specify in `SPEC.md` and implement the first four widgets, each with a
+role, a name, its state and its bounding box; operation by keyboard, by
+pointer and by a panel's keys; for the text field, the input method's
+requests for preedit, the caret's rectangle, commit and cancel; and
+drawing commands under both the `panel` and the `host` theme. The
+input's sections "Input methods and bidirectional text", "Widget
+candidates, not rules" and "A first acceptance example" bear on it.
+Exit evidence: `SPEC.md` rules, the widgets' tests, and a headless
+acceptance test that runs a small form (a label, a single-line text
+field, a checkbox and a button) in a 128 by 64 panel viewport and a
+desktop host viewport, checking the drawing commands, the accessibility
+snapshots, operation by keys alone, preedit, commit and cancel, the
+focused widget's disappearance and a full state store, passing under
+`scripts/refine test`.
+
+### R3 gate
+
+Claimed when all four items are complete: `dev701/gui` then has a
+tested, platform-independent headless core and a first form, ready for
+the platform layers of R4.
