@@ -1,0 +1,14 @@
+- 2026-12-21T16:52Z started from bca120054d25 in /Users/jan/src/Landin-GUI-r2-10
+- 2026-12-21T16:53Z Host mac had brew refine 0.2.13 on PATH; scripts/refine picks PATH refine without a version check, so it would have run a too-old compiler. Upgraded brew landin to 0.2.15. Friction: wrapper does not check version.
+- 2026-12-21T17:02Z Finding: refine 0.2.15 refuses L0335 'function value from known zero address' for a C function type applied to a mut module usize initialised 0 and assigned later; a zeroed struct field works. Workaround in window: addresses live in fns struct.
+- 2026-12-21T17:03Z Finding: C open() is variadic; declaring it fixed-arity on Darwin arm64 passes mode in a register instead of the stack (file created mode 0000). Fixed by declaring it with , ... — nothing in Landin can check a hand-written signature against the header unless refine bindings is used.
+- 2026-12-21T17:06Z Finding: mac's GUI session is locked (CGSSessionScreenIsLocked=1, secure input by loginwindow). Effects: AX returns the app for every window (Finder too, System Events sees none), apps cannot activate, mouse events posted to a pid are not delivered, Japanese IME does not compose (secure input). Keys, dead-key composition, drawing and screencapture -l work.
+- 2026-12-21T17:18Z Decisions: D-56 Landin alone, no shim. Q-52 locked session (proceeding on default: close with 3 parts unchecked). Q-53 Landin requests. SR-54 stale refine. Committed be159d8.
+- 2026-12-21T17:19Z gate passed on 19ce8c116bea, log /Users/jan/src/Landin-GUI/.git/items/R2.10/runs/gate-19ce8c116bea-1.log
+- 2026-12-21T17:21Z review by codex-gpt-6.3-astra: FAILED on 19ce8c116bea, findings /Users/jan/src/Landin-GUI/.git/items/R2.10/reviews/1.md
+- 2026-12-21T17:27Z gate passed on 475eaff7c7b9, log /Users/jan/src/Landin-GUI/.git/items/R2.10/runs/gate-475eaff7c7b9-2.log
+- 2026-12-21T17:28Z review by codex-gpt-6.3-astra: passed on 475eaff7c7b9, findings /Users/jan/src/Landin-GUI/.git/items/R2.10/reviews/2.md
+- 2026-12-21T17:31Z gate passed on 57015f533bac, log /Users/jan/src/Landin-GUI/.git/items/R2.10/runs/gate-57015f533bac-3.log
+- 2026-12-21T17:32Z review by codex-gpt-6.3-astra: passed on 57015f533bac, findings /Users/jan/src/Landin-GUI/.git/items/R2.10/reviews/3.md
+- 2026-12-21T17:33Z promoted to main at 57015f533bac via R2.10
+- 2026-12-21T17:33Z finished: worktree and branch removed
