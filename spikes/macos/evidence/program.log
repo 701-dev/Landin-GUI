@@ -18,7 +18,7 @@ text offset index=12 x=104.92
 text offset index=13 x=118.92
 text offset index=14 x=131.92
 text offset index=15 x=136.92
-ready pid=2310 window=71489
+ready pid=7352 window=71495
 event frame count=1
 access role=AXButton name=Send frame=216,328,96,36 hit=LandinTrialButton view_children=1
 event key code=0 chars=a

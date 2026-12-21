@@ -259,7 +259,8 @@ record("window", worked: frames > 0 && windowBounds() != nil,
 // window on the screen shows it.
 var imageDetail: [String: Any] = [:]
 var imageWorked = false
-if let frame = readFrame() {
+let firstFrame = readFrame()
+if let frame = firstFrame {
     savePNG(frame, evidence.appendingPathComponent("frame.png").path)
     var exact = 0, total = 0
     for y in stride(from: 48, to: 264, by: 7) {
@@ -437,17 +438,6 @@ if let japanese = sourceNamed(japaneseID, all: true) {
 }
 TISSelectInputSource(original)
 spin(0.3)
-imeDetail["source_after"] = sourceProperty(TISCopyCurrentKeyboardInputSource().takeRetainedValue(),
-                                           kTISPropertyInputSourceID) ?? "?"
-// Read by another process: this one's list of sources is cached.
-let enabledList = Process()
-let enabledPipe = Pipe()
-enabledList.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
-enabledList.arguments = ["read", "com.apple.HIToolbox", "AppleEnabledInputSources"]
-enabledList.standardOutput = enabledPipe
-try! enabledList.run(); enabledList.waitUntilExit()
-let enabledText = String(data: enabledPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-imeDetail["kotoeri_enabled_after"] = enabledText.contains("Kotoeri")
 imeDetail["kotoeri_was_enabled"] = parentWasEnabled || wasEnabled
 record("input_method", worked: deadKeyWorked && japaneseWorked,
        how: "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
@@ -477,20 +467,49 @@ if used < 255, let german = sourceNamed("com.apple.keylayout.German", all: false
     let full = waitFor(mark) { $0 == "event refused insert" }
     TISSelectInputSource(original)
     spin(0.5)
-    var stray = 0
-    if let frame = readFrame() {
+    // Outside the field, every pixel as in the first frame; no frame read
+    // counts as a failure, not as no stray pixel.
+    var stray = -1
+    if let frame = readFrame(), let first = firstFrame {
         savePNG(frame, evidence.appendingPathComponent("frame-full.png").path)
-        // Left of the field, every row: only the background.
-        for y in 0..<320 { for x in 0..<30 where frame.pixel(x, y) != (0xdd, 0xdd, 0xdd) { stray += 1 } }
+        stray = 0
+        for y in 0..<320 {
+            for x in 0..<960 where !(x >= 32 && x < 752 && y >= 48 && y < 136) {
+                if frame.pixel(x, y) != first.pixel(x, y) { stray += 1 }
+            }
+        }
     }
     roomDetail = ["start_bytes": used, "two_bytes_over_by_one": overByOne ?? "none",
                   "exactly_full": exact != nil, "one_more": full ?? "none",
-                  "stray_pixels_left_of_field": stray]
+                  "pixels_changed_outside_field": stray]
     roomWorked = overByOne != nil && exact != nil && full != nil && stray == 0
 } else {
     roomDetail = ["start_bytes": used, "skipped": "the German layout is not enabled or the field is full"]
 }
 results["field_room"] = ["worked": roomWorked, "detail": roomDetail]
+
+// The input sources as the run leaves them, after its last switch.
+imeDetail["final_restore_status"] = Int(TISSelectInputSource(original))
+spin(0.3)
+imeDetail["source_after"] = sourceProperty(TISCopyCurrentKeyboardInputSource().takeRetainedValue(),
+                                           kTISPropertyInputSourceID) ?? "?"
+// Read by another process: this one's list of sources is cached.
+let enabledList = Process()
+let enabledPipe = Pipe()
+enabledList.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+enabledList.arguments = ["read", "com.apple.HIToolbox", "AppleEnabledInputSources"]
+enabledList.standardOutput = enabledPipe
+try! enabledList.run(); enabledList.waitUntilExit()
+let enabledText = String(data: enabledPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+if enabledList.terminationStatus == 0, enabledText.contains("InputSourceKind") {
+    imeDetail["kotoeri_enabled_after"] = enabledText.contains("Kotoeri")
+} else {
+    imeDetail["kotoeri_enabled_after"] = "unknown: defaults read failed"
+    failures.append("input_sources_unread")
+}
+
+results["input_method"] = ["worked": deadKeyWorked && japaneseWorked,
+                           "how": (results["input_method"] as! [String: Any])["how"]!, "detail": imeDetail]
 if !roomWorked { failures.append("field_room") }
 print("\(roomWorked ? "ok  " : "FAIL") field_room: \(roomDetail)")
 

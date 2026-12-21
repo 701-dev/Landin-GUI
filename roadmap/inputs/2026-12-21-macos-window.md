@@ -59,7 +59,7 @@ starts to build.
   is refused with L0509 (`framework.ldn`); there is no directive for
   `-framework`, and `landin.package` has no statement for a framework
   (`package_framework/`, L0702). The program
-  `dlopen`s AppKit and finds twenty-four functions with `dlsym`.
+  `dlopen`s AppKit and finds twenty-seven functions with `dlsym`.
 - **Importing a C datum.** `extern(c)` declares only functions, so a
   framework's constants (`kCTFontAttributeName`, `kCGColorSpaceSRGB`,
   `NSAccessibilityButtonRole`, the dictionary callbacks) cannot be

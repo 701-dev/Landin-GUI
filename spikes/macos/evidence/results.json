@@ -11,8 +11,8 @@
     "detail" : {
       "exactly_full" : true,
       "one_more" : "event refused insert",
+      "pixels_changed_outside_field" : 0,
       "start_bytes" : 28,
-      "stray_pixels_left_of_field" : 0,
       "two_bytes_over_by_one" : "event refused insert"
     },
     "worked" : true
@@ -37,6 +37,7 @@
         "none",
         "event inserted text=â field=Landin שלום GUIaâ"
       ],
+      "final_restore_status" : 0,
       "input_method_disable_status" : 0,
       "input_method_enable_status" : 0,
       "japanese" : [
