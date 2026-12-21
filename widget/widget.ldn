@@ -101,13 +101,13 @@ public button: (inout s: frame.session, st: style, which: ident.id, parent: iden
     cut := fitted(st, face, name, area.width - 2 * pad)
     x := area.x + (area.width - cut.width) / 2
     y := area.y + (area.height - lh) / 2
-    clip := theme.grow(area, -1)
+    clip := within_frame(area)
     if st.profile == profile_panel then
         seen := theme.panel_look(flags, false, lh)
         _ = theme.panel_draw(s, which, area, seen)
         ink := panel_text(seen, enabled)
         inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
-        strike(s, st, which, area, seen, x, y, cut.width, lh, ink)
+        strike(s, st, which, area, clip, seen, x, y, cut.width, lh, ink)
     else
         _ = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: theme.token_chrome)))
         held := has(flags, frame.state_pressed)
@@ -164,7 +164,7 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
     y := area.y + (area.height - lh) / 2
     room := area.x + area.width - pad - x
     cut := fitted(st, face, name, room)
-    clip := if st.profile == profile_panel then theme.grow(area, -1) else area end if
+    clip := if st.profile == profile_panel then within_frame(area) else area end if
     if st.profile == profile_panel then
         seen := theme.panel_look(flags, true, lh)
         _ = theme.panel_draw(s, which, area, seen)
@@ -177,7 +177,7 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
             _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
         end if
         inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
-        strike(s, st, which, area, seen, x, y, cut.width, lh, ink)
+        strike(s, st, which, area, clip, seen, x, y, cut.width, lh, ink)
     else
         well := if has(flags, frame.state_pressed) then theme.token_chrome else theme.token_surface end if
         ink := if enabled then theme.token_text else theme.token_disabled end if
@@ -337,13 +337,22 @@ end panel_text
 
 --  On the `panel`, a disabled label too small for the sparse pattern
 --  is struck through: a one pixel rule across its text's middle.
-strike: (inout s: frame.session, st: style, which: ident.id, area: frame.rect,
+strike: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, clip: frame.rect,
          seen: theme.look, x: i32, y: i32, width: i32, lh: i32, ink: frame.token) -> none =
     if seen.label == theme.label_struck and width > 0 then
         rule: frame.rect = (x: x, y: y + lh / 2, width: width, height: 1)
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, rule, area), colour: ink)))
+        shown := layout.intersect(place(st, rule, area), place(st, clip, area))
+        if shown.width > 0 and shown.height > 0 then
+            _ = frame.draw(s, (widget: which, kind: frame.fill(area: shown, colour: ink)))
+        end if
     end if
 end strike
+
+--  The inside of `area`'s one pixel frame, empty when there is none.
+within_frame: (area: frame.rect) -> (inner: frame.rect) =
+    inner = (x: area.x + 1, y: area.y + 1, width: larger(area.width - 2, 0),
+             height: larger(area.height - 2, 0))
+end within_frame
 
 --  The `host`'s bevel, a pixel inside the frame: light above and at the
 --  start, shadow below and at the end, and the two swapped while the

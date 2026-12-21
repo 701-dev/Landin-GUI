@@ -661,8 +661,8 @@ frame after which the widget that held focus when the composition was
 taken holds focus no longer or made no composition request ([0210])
 saying it holds the composition, as a field does not whose first
 composition was refused ([0710]). A key pressed while a composition is
-open is the input method's until it is released, and its release takes
-no action either, in the same frame or a later one, even when the
+open is the input method's until it is released: its repeated presses
+and its release take no action either, in the same frame or a later one, even when the
 composition has closed by then; the session holds up to eight such
 keys, and the release of a further one acts as any release does.
 That widget, while its composition was open when a frame started, is
@@ -700,9 +700,11 @@ caret to the boundary before or after it; `activate` submits the field
 when no composition is open; and `press` and every other action do
 nothing, as Space is text in a field. While a composition is open it
 takes no action. Text that does not fit, a `commit` past `text` or a
-`preedit` past `preedit`, is refused whole and changes nothing, each
+`preedit` past `preedit`, is refused whole and changes no value, each
 event so refused counted in the report (`text_refused`) and said by
-the field's `refused`. A field that has no focus when it has taken the
+the field's `refused`; a refused `preedit` leaves the composition as
+it was, and a refused `commit` still ends it, as the input method's
+composition has ended with the commit. A field that has no focus when it has taken the
 frame's events, or that is not the frame's composer ([0700]) when it
 takes them, drops its composition. The
 field's node has the field's value ([0250]), never its composition.

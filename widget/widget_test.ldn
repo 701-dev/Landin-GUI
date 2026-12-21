@@ -175,6 +175,13 @@ enter_across_commit: [3]frame.event = [(kind: frame.key(code: enter_key, pressed
 enter_down: [1]frame.event = [(kind: frame.key(code: enter_key, pressed: true))]
 enter_up: [1]frame.event = [(kind: frame.key(code: enter_key, pressed: false))]
 
+backspace_held: [3]frame.event = [(kind: frame.key(code: backspace_key, pressed: true)),
+                                  (kind: frame.commit(text: "x")),
+                                  (kind: frame.key(code: backspace_key, pressed: true))]
+backspace_up: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: false))]
+backspace_down: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: true))]
+too_long_commit: [1]frame.event = [(kind: frame.commit(text: "12345678901234567"))]
+
 named: (key: []u8) -> (which: ident.id) =
     which = ident.child(ident.root(), key)
 end named
@@ -725,6 +732,18 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     frame.finish(s)
     test.check(each, wrote(s, named("name"), "Ok", theme.token_disabled), "the disabled field's text")
     test.check(each, drew(s, named("name"), true, (x: 2, y: 5, width: 8, height: 1), theme.token_disabled), "struck through its middle")
+    --  A disabled panel button one pixel high draws nothing outside it.
+    flat: frame.rect = (x: 0, y: 20, width: 40, height: 1)
+    frame.start(s, no_events, frame.instant(2))
+    _ = button(s, small, named("ok"), ident.root(), flat, "OK", false, false)
+    frame.finish(s)
+    for item in frame.commands(s) do
+        match item.kind
+            frame.fill(at, ink): test.check(each, at.y >= 20 and at.y + at.height <= 21, "a fill inside the flat button")
+            frame.outline(at, ink): test.check(each, at.y >= 20 and at.y + at.height <= 21, "an outline inside it")
+            frame.text(at, clip, ink, face, first, length): test.check(each, clip.height >= 0 and clip.y >= 20 and clip.y + clip.height <= 21, "text shown inside it")
+        end match
+    end for
 end test_small_boxes_and_struck_text
 
 test_the_session_owns_the_composition: (inout each: test.case) -> none =
@@ -850,4 +869,21 @@ test_keys_the_input_method_took_stay_its: (inout each: test.case) -> none =
     test.check(each, not later.first.submitted, "nor its release a frame later")
     again := two_fields(s, st, enter, 11, a, b)
     test.check(each, again.first.submitted, "a fresh Enter submits")
+    --  A held key's repeated presses are the input method's too, until
+    --  its release; a fresh press after it acts.
+    _ = two_fields(s, st, open_kan, 12, a, b)
+    _ = two_fields(s, st, backspace_held, 13, a, b)
+    test.equal_bytes(each, value(a), "kkx")
+    _ = two_fields(s, st, backspace_up, 14, a, b)
+    _ = two_fields(s, st, backspace_down, 15, a, b)
+    test.equal_bytes(each, value(a), "kk")
+    --  A commit ends the composition, as the input method's has ended,
+    --  even when its text does not fit and is refused.
+    _ = two_fields(s, st, open_kan, 16, a, b)
+    refused_commit := two_fields(s, st, too_long_commit, 17, a, b)
+    test.check(each, refused_commit.first.refused and not refused_commit.first.changed, "the commit is refused")
+    test.equal_bytes(each, value(a), "kk")
+    test.check(each, not frame.composing(s) and lenof composition(a) == 0, "and the composition ended")
+    after := two_fields(s, st, enter, 18, a, b)
+    test.check(each, after.first.submitted, "Enter acts after it")
 end test_keys_the_input_method_took_stay_its

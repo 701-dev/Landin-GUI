@@ -213,7 +213,8 @@ end steer
 
 --  Whether a key event may take an action.  While a composition is
 --  open no key does, and a key pressed then is the input method's until
---  its release, which takes no action either, even when the
+--  its release: its repeated presses and its release take no action
+--  either, even when the
 --  composition has closed by then.  The session holds up to eight such
 --  keys; the release of a ninth acts as any release does.
 keyed: (inout s: session, code: u32, pressed: bool) -> (acts: bool) =
@@ -224,7 +225,7 @@ keyed: (inout s: session, code: u32, pressed: bool) -> (acts: bool) =
         end if
     end for
     if pressed then
-        acts = not s.composing
+        acts = not s.composing and at == s.held_count
         if s.composing and at == s.held_count and s.held_count < lenof s.held_keys then
             s.held_keys[s.held_count] = code
             s.held_count = s.held_count + 1

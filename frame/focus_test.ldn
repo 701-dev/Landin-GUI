@@ -603,7 +603,8 @@ composed: [3]event = [(kind: preedit(text: "ka", caret: 2)),
                       (kind: key(code: tab_key, pressed: true))]
 held_open: [1]event = [(kind: key(code: tab_key, pressed: true))]
 opened: [1]event = [(kind: preedit(text: "ka", caret: 2))]
-committed: [2]event = [(kind: commit(text: "x")), (kind: key(code: tab_key, pressed: true))]
+committed: [3]event = [(kind: commit(text: "x")), (kind: key(code: tab_key, pressed: false)),
+                       (kind: key(code: tab_key, pressed: true))]
 
 --  One frame of the stops `name` and `ok`; `name` asks to compose when
 --  it holds focus.
