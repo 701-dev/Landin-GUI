@@ -28,7 +28,8 @@ spikes/macos/cases/run.sh    # check what Landin lacked is still refused
 and Accessibility and Screen Recording access for the process that runs
 it. Clicks, and the Return that commits a Japanese composition, go
 through the HID event tap when AppKit delivers none posted to the
-process, and only while the window is in front; the pointer moves. It
+process, each going down only while the window is in front and always
+released; the pointer moves. It
 opens the window for about fifteen seconds, selects the German
 layout and Apple's Japanese input method for a moment, and puts the
 input sources back. `check.swift` writes `evidence/results.json`, the

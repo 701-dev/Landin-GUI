@@ -107,8 +107,9 @@ let source = CGEventSource(stateID: .privateState)
 // active application and the topmost visible window at the point, at any
 // layer (another application's floating panel included), is its own.
 // Anything else would go to whatever the person at the Mac is using.  It is
-// asked again right before each HID event, with nothing waited on between,
-// so only the instant between the test and the post is left open.
+// asked right before each key or button goes down, with nothing waited on
+// between; the release follows unasked 60 to 80 ms later, since a release
+// that strays does less harm than a key or button left held.
 var withheldBecause = ""
 func programInFront(at point: CGPoint) -> Bool {
     guard NSRunningApplication(processIdentifier: pid)?.isActive == true else {
