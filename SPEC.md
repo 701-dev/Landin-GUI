@@ -298,8 +298,8 @@ and `test_a_modal_gates_input`.
 [0360] Repair (D-108). When the widget that would hold focus is not
 declared in the frame, is declared disabled or is outside the modal in
 effect, focus goes to a widget that can hold it now: of those that stood
-under the same parent in the frame the lost widget's record was last
-placed in, the next in that frame's order, else the previous; else its
+under the same parent, with a position ([0130]), in the frame the lost
+widget's record was last placed in, the next in that frame's order, else the previous; else its
 parent, or the nearest of its ancestors in this frame that can hold
 focus; else the first widget that can; else none. A lost widget with no
 record gives focus to the first widget that can hold it. A composite's
@@ -308,8 +308,9 @@ the same way among its items, else its first item becomes active, else
 none; a disabled item is not lost. Pinned by
 `test_focus_is_repaired_when_its_widget_disappears`,
 `test_focus_is_repaired_when_its_widget_is_disabled`,
-`test_the_active_child_is_repaired` and
-`test_focus_works_with_a_full_store`.
+`test_the_active_child_is_repaired`,
+`test_focus_works_with_a_full_store` and
+`test_a_sibling_with_no_position_is_no_neighbour`.
 
 [0370] Modals (D-109). `frame.modal(which)` declares `which` a modal in
 the frame and keeps its record; it is refused outside a frame, and for

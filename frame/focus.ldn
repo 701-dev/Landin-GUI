@@ -569,7 +569,8 @@ neighbour: (s: session, was: entry, items: bool) -> (next: ident.id) =
         held := locate(s, candidate.which)
         if fits and held.kept and candidate.which <> was.which then
             other := s.store[held.slot]
-            if other.placed == was.placed and other.parent == was.parent then
+            if other.placed == was.placed and other.parent == was.parent and
+              other.order <> no_order then
                 if other.order > was.order and other.order <= after_order then
                     after = candidate.which
                     after_order = other.order

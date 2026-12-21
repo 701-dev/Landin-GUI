@@ -562,3 +562,27 @@ test_an_item_needs_a_composite: (inout each: test.case) -> none =
     test.check(each, focused(s) == ident.absent(), "nothing takes focus")
     test.check(each, active_child(s, holder) == ident.absent(), "and the stop keeps no active child")
 end test_an_item_needs_a_composite
+
+test_a_sibling_with_no_position_is_no_neighbour: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    --  `a` takes no focus but keeps a record, so its position is none.
+    start(s, no_events, instant(0))
+    _ = appear(s, named("a"), ident.root(), false)
+    _ = keep(s, named("a"))
+    _ = appear(s, named("b"), ident.root(), true)
+    _ = appear(s, named("c"), ident.root(), true)
+    _ = focus(s, named("c"))
+    finish(s)
+    start(s, no_events, instant(0))
+    _ = appear(s, named("a"), ident.root(), true)
+    _ = appear(s, named("b"), ident.root(), true)
+    finish(s)
+    test.check(each, focused(s) == named("b"), "focus goes to the stop that stood before, not to one with no position")
+end test_a_sibling_with_no_position_is_no_neighbour
