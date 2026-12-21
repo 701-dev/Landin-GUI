@@ -29,7 +29,8 @@ and Accessibility and Screen Recording access for the process that runs
 it. It opens the window for about fifteen seconds, selects the German
 layout and Apple's Japanese input method for a moment, and puts the
 input sources back. `check.swift` writes `evidence/results.json`, the
-program's log, the first and last frames and a capture of the window.
+program's log, the first and last frames, the frame of a full field and a
+capture of the window.
 
 `cases/` holds a runnable case for each thing Landin's C boundary,
 linking and package build lacked; `cases/data_symbol.refused` is

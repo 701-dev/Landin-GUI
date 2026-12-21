@@ -7,6 +7,16 @@
     "how" : "AXUIElement API, which VoiceOver reads: button found by role and name, its frame, AXPress, AXFocusedUIElement; VoiceOver itself not run",
     "worked" : false
   },
+  "field_room" : {
+    "detail" : {
+      "exactly_full" : true,
+      "one_more" : "event refused insert",
+      "start_bytes" : 28,
+      "stray_pixels_left_of_field" : 0,
+      "two_bytes_over_by_one" : "event refused insert"
+    },
+    "worked" : true
+  },
   "image" : {
     "detail" : {
       "background_0xdd_captured_as" : "(227, 227, 227)",
@@ -15,6 +25,7 @@
       "screen_gradients_rising" : true,
       "screen_samples" : 117,
       "screen_worst_channel_difference" : 41,
+      "screencapture_status" : 0,
       "tile_pixels_exact" : "651\/651"
     },
     "how" : "frame.ppm written from the program's pixels compared with the tile's formula; screencapture -l of the window sampled at the tile, allowing for colour management",
@@ -26,14 +37,22 @@
         "none",
         "event inserted text=â field=Landin שלום GUIaâ"
       ],
+      "input_method_disable_status" : 0,
+      "input_method_enable_status" : 0,
       "japanese" : [
         "none",
         "none",
         "none"
       ],
-      "japanese_was_enabled" : false,
+      "japanese_disable_status" : 0,
+      "japanese_enable_status" : 0,
+      "japanese_select_status" : 0,
+      "kotoeri_enabled_after" : false,
+      "kotoeri_was_enabled" : false,
+      "restore_status" : 0,
       "source_after" : "com.apple.keylayout.German",
-      "source_before" : "com.apple.keylayout.German"
+      "source_before" : "com.apple.keylayout.German",
+      "source_while_typing" : "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"
     },
     "how" : "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
     "worked" : false
@@ -63,7 +82,7 @@
     "worked" : false
   },
   "macos" : "Version 26.6.2 (Build 25G83)",
-  "program_log_lines" : 64,
+  "program_log_lines" : 753,
   "screen_locked" : true,
   "text" : {
     "detail" : {

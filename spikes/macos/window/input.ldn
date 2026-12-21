@@ -31,15 +31,18 @@ extern(c) input_set_marked:
 end input_set_marked
 
 extern(c) input_unmark: (self: usize, cmd: usize) -> none =
-    -- The composition is kept as typed.
-    for at in usize(0)..<marked_length do
-        if committed_length < field_room then
-            committed[committed_length] = marked[at]
-            committed_length += 1
-        end if
-    end for
+    -- The composition is kept as typed, whole, or refused whole when the
+    -- field has no room for it: never cut inside a character.
+    if committed_length + marked_length > field_room then
+        marked_length = 0
+        _ = dprintf(1, "event refused unmark\n")
+        redraw()
+        return
+    end if
+    for at in usize(0)..<marked_length do committed[committed_length + at] = marked[at] end for
+    committed_length += marked_length
     marked_length = 0
-    _ = dprintf(1, "event unmarked\n")
+    _ = dprintf(1, "event unmarked field=%.*s\n", i32(committed_length), addr committed[0])
     redraw()
 end input_unmark
 

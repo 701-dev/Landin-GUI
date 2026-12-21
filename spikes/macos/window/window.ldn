@@ -156,7 +156,7 @@ render: () -> none =
     if not focus_on_button then
         bar(text_left, offset_of(line, caret), text_baseline - 16, 20, caret_ink)
     end if
-    draw_line(line, text_left, text_baseline)
+    draw_line_within(line, text_left, text_baseline, field_box)
     release(line)
     label := make_line(label_text, label_font)
     draw_line(label, label_left, label_baseline)

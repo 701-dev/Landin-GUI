@@ -36,16 +36,18 @@ capture.
 | Part | Worked | How it was checked |
 |---|---|---|
 | AppKit through the runtime, a window while AppKit owns the loop | yes | the program's log after `[NSApp run]`: `drawRect:` called by AppKit; the window listed by `CGWindowListCopyWindowInfo` at its size |
-| A software image | yes | the frame dumped from the program's pixels holds the tile exactly (651 of 651 samples); the screen capture holds its checker in 117 of 117 squares and its gradients rising, each channel within 41 levels after colour management (the background, 0xdd, is captured as 0xe3) |
-| Keys and a pointer | keys yes; pointer not checked | keys: `a` and `s` reached `keyDown:` and were inserted through the input context, Delete reached `deleteBackward:`, Tab moved the focus to the button and back, Space pressed it; pointer: clicks posted to the process were not delivered while the screen was locked |
+| A software image | yes | the frame dumped from the program's pixels holds the tile exactly (651 of 651 samples); a fresh `screencapture` of the window (exit status 0) holds its checker in 117 of 117 squares and its gradients rising, each channel within 41 levels after colour management (the background, 0xdd, is captured as 0xe3) |
+| Keys and a pointer | keys yes; pointer not checked | keys: `a` and `s` reached `keyDown:` and were inserted through the input context, Delete reached `deleteBackward:`, Tab moved the focus to the button and back, Space pressed it; the field filled to 255 bytes refused a two-byte `â` whole, took one `a` to exactly 256 and refused the next, and nothing was drawn outside the field; pointer: clicks posted to the process were not delivered while the screen was locked |
 | One line of text with CoreText, with a right-to-left run | yes | `CTLineGetGlyphRuns` gave three runs, ltr 0–7, rtl 7–11, ltr 11–15 (`CTRunGetStatus`); `CTLineGetOffsetForStringIndex` places indexes 8, 9 and 10 at 87.02, 77.42 and 71.67 points, right to left; the line's and the label's ink in the dumped frame (2,133 and 433 dark pixels) |
-| Composed text from an input method | dead key yes; Japanese not checked | the German layout's dead key `^` then `a` gave `insertText:` with `â`; Apple's Japanese Romaji input method, selected for the run, gave nothing: the locked screen's secure input turns input methods off, and the keys arrived as plain `nihon` |
+| Composed text from an input method | dead key yes; Japanese not checked | the German layout's dead key `^` then `a` gave `insertText:` with `â`; Apple's Japanese Romaji input method was enabled and selected (status 0 each, the current source while typing) but composed nothing: the keys arrived as plain `nihon`, as the locked screen's secure input, which admits only ASCII-capable sources, would have it |
 | One button with a name for VoiceOver | not checked | the accessibility interface answered for no window of any process while the screen was locked (Finder's included); inside the process the element answers role `AXButton`, name `Send`, its frame on the screen, and the window's hit test at its middle finds it |
 
-`results.json` marks the last three parts as failed and records
-`screen_locked`; `check.sh` exits with an error and says to run it again
-unlocked. The input sources were German before and after the run, and
-Japanese, enabled for the run, was disabled again.
+`results.json` marks the keys and pointer, input method and
+accessibility parts as failed and records `screen_locked`; `check.sh`
+exits with an error and says to run it again unlocked. The input sources
+were German before and after the run; the Japanese input method, enabled
+for the run, was disabled again, as `defaults read` in another process
+shows, and each step's status is recorded.
 
 ## What Landin lacked
 
@@ -56,7 +58,7 @@ starts to build.
 - **Linking a framework.** `linker.library("AppKit")` is `-lAppKit` and
   is refused with L0509 (`framework.ldn`); there is no directive for
   `-framework`, and `landin.package` has no statement for a framework
-  or an application bundle (`package_framework/`, L0702). The program
+  (`package_framework/`, L0702). The program
   `dlopen`s AppKit and finds twenty-four functions with `dlsym`.
 - **Importing a C datum.** `extern(c)` declares only functions, so a
   framework's constants (`kCTFontAttributeName`, `kCGColorSpaceSRGB`,
@@ -100,6 +102,11 @@ Landin frame is outside what Landin promises, and none was met.
 - `NSView`'s accessibility hit test walks subviews, not the children set
   with `setAccessibilityChildren:`; the view overrides
   `accessibilityHitTest:` to find the button.
+- Found by review: committing a composition appended byte by byte until
+  the field was full, which could cut a character; it is now kept whole
+  or refused whole, by reading the code (no input method composed). A
+  long line drew its caret past the image's row; drawing is now clipped
+  to the image and the field's text to the field.
 - `refine fmt --check .` over the repository stops at a source that does
   not parse, so the data-symbol case is kept as `.refused`.
 - `scripts/refine` took Homebrew's `refine` 0.2.13 from `PATH` without a

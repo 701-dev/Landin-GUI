@@ -94,12 +94,12 @@ func record(_ part: String, worked: Bool, how: String, detail: [String: Any]) {
 var pid: pid_t = 0
 let source = CGEventSource(stateID: .privateState)
 
-func key(_ code: CGKeyCode, flags: CGEventFlags = []) {
+func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06) {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
         event.flags = flags
         event.postToPid(pid)
-        spin(0.06)
+        spin(pause)
     }
 }
 
@@ -270,12 +270,19 @@ if let frame = readFrame() {
         }
     }
     imageDetail["tile_pixels_exact"] = "\(exact)/\(total)"
-    let capture = evidence.appendingPathComponent("window.png").path
+    // A fresh file, so that a capture that failed cannot pass on an old one.
+    let capture = NSTemporaryDirectory() + "landin-window-trial-capture-\(pid).png"
+    try? FileManager.default.removeItem(atPath: capture)
     let shot = Process()
     shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
     shot.arguments = ["-x", "-o", "-l", "\(windowNumber)", capture]
     try! shot.run(); shot.waitUntilExit()
-    if let image = NSImage(contentsOfFile: capture)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+    imageDetail["screencapture_status"] = Int(shot.terminationStatus)
+    if shot.terminationStatus == 0,
+       let image = NSImage(contentsOfFile: capture)?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let kept = evidence.appendingPathComponent("window.png")
+        try? FileManager.default.removeItem(at: kept)
+        try! FileManager.default.copyItem(at: URL(fileURLWithPath: capture), to: kept)
         let rep = NSBitmapImageRep(cgImage: image)
         // The capture is at the display's scale, which need not be the image's 2.
         let captureScale = Double(image.width) / 480
@@ -393,12 +400,24 @@ if let german = sourceNamed("com.apple.keylayout.German", all: false) {
     imeDetail["dead_key"] = "the German layout is not enabled"
 }
 let japaneseID = "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"
+let parentID = "com.apple.inputmethod.Kotoeri.RomajiTyping"
 let wasEnabled = sourceNamed(japaneseID, all: false) != nil
+let parentWasEnabled = sourceNamed(parentID, all: false) != nil
+func currentSource() -> String {
+    sourceProperty(TISCopyCurrentKeyboardInputSource().takeRetainedValue(), kTISPropertyInputSourceID) ?? "?"
+}
 if let japanese = sourceNamed(japaneseID, all: true) {
-    if !wasEnabled { TISEnableInputSource(japanese) }
+    // Each step's status, and the source that was current as the keys went,
+    // so that a selection that failed is told from a composition that did not.
+    // The input method, then its Japanese mode.
+    if !parentWasEnabled, let parent = sourceNamed(parentID, all: true) {
+        imeDetail["input_method_enable_status"] = Int(TISEnableInputSource(parent))
+    }
+    if !wasEnabled { imeDetail["japanese_enable_status"] = Int(TISEnableInputSource(japanese)) }
     spin(0.5)
-    TISSelectInputSource(japanese)
+    imeDetail["japanese_select_status"] = Int(TISSelectInputSource(japanese))
     spin(1.0)
+    imeDetail["source_while_typing"] = currentSource()
     mark = log.lines.count
     for code: CGKeyCode in [45, 34, 4, 31, 45] { key(code) }    // n i h o n
     let kana = waitFor(mark, timeout: 3) { $0.hasPrefix("event marked text=にほん") }
@@ -408,8 +427,11 @@ if let japanese = sourceNamed(japaneseID, all: true) {
     let committed = waitFor(mark, timeout: 3) { $0.hasPrefix("event inserted text=日本") }
     japaneseWorked = kana != nil && converted != nil && committed != nil
     imeDetail["japanese"] = [kana ?? "none", converted ?? "none", committed ?? "none"]
-    TISSelectInputSource(original)
-    if !wasEnabled { TISDisableInputSource(japanese) }
+    imeDetail["restore_status"] = Int(TISSelectInputSource(original))
+    if !wasEnabled { imeDetail["japanese_disable_status"] = Int(TISDisableInputSource(japanese)) }
+    if !parentWasEnabled, let parent = sourceNamed(parentID, all: true) {
+        imeDetail["input_method_disable_status"] = Int(TISDisableInputSource(parent))
+    }
 } else {
     imeDetail["japanese"] = "Apple's Japanese input method is not installed"
 }
@@ -417,10 +439,60 @@ TISSelectInputSource(original)
 spin(0.3)
 imeDetail["source_after"] = sourceProperty(TISCopyCurrentKeyboardInputSource().takeRetainedValue(),
                                            kTISPropertyInputSourceID) ?? "?"
-imeDetail["japanese_was_enabled"] = wasEnabled
+// Read by another process: this one's list of sources is cached.
+let enabledList = Process()
+let enabledPipe = Pipe()
+enabledList.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+enabledList.arguments = ["read", "com.apple.HIToolbox", "AppleEnabledInputSources"]
+enabledList.standardOutput = enabledPipe
+try! enabledList.run(); enabledList.waitUntilExit()
+let enabledText = String(data: enabledPipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+imeDetail["kotoeri_enabled_after"] = enabledText.contains("Kotoeri")
+imeDetail["kotoeri_was_enabled"] = parentWasEnabled || wasEnabled
 record("input_method", worked: deadKeyWorked && japaneseWorked,
        how: "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
        detail: imeDetail)
+
+// The field's room: 256 bytes of UTF-8.  Filled to 255 with `a`, a
+// two-byte `â` composed by the dead key is refused whole; one `a` more fits
+// exactly, and the next is refused.  The caret and text stay inside the
+// field however long the line, which the last frame shows.
+var roomDetail: [String: Any] = [:]
+var roomWorked = false
+let lastField = log.lines.last { $0.contains(" field=") }.flatMap { tail($0, "field") } ?? ""
+let used = lastField.utf8.count
+if used < 255, let german = sourceNamed("com.apple.keylayout.German", all: false) {
+    TISSelectInputSource(german)
+    spin(0.5)
+    for _ in used..<255 { key(0, pause: 0.01) }
+    _ = waitFor(0, timeout: 5) { $0.hasPrefix("event inserted") && (tail($0, "field")?.utf8.count ?? 0) == 255 }
+    mark = log.lines.count
+    key(10); key(0)                             // â, two bytes
+    let overByOne = waitFor(mark) { $0 == "event refused insert" }
+    mark = log.lines.count
+    key(0)
+    let exact = waitFor(mark) { $0.hasPrefix("event inserted") && (tail($0, "field")?.utf8.count ?? 0) == 256 }
+    mark = log.lines.count
+    key(0)
+    let full = waitFor(mark) { $0 == "event refused insert" }
+    TISSelectInputSource(original)
+    spin(0.5)
+    var stray = 0
+    if let frame = readFrame() {
+        savePNG(frame, evidence.appendingPathComponent("frame-full.png").path)
+        // Left of the field, every row: only the background.
+        for y in 0..<320 { for x in 0..<30 where frame.pixel(x, y) != (0xdd, 0xdd, 0xdd) { stray += 1 } }
+    }
+    roomDetail = ["start_bytes": used, "two_bytes_over_by_one": overByOne ?? "none",
+                  "exactly_full": exact != nil, "one_more": full ?? "none",
+                  "stray_pixels_left_of_field": stray]
+    roomWorked = overByOne != nil && exact != nil && full != nil && stray == 0
+} else {
+    roomDetail = ["start_bytes": used, "skipped": "the German layout is not enabled or the field is full"]
+}
+results["field_room"] = ["worked": roomWorked, "detail": roomDetail]
+if !roomWorked { failures.append("field_room") }
+print("\(roomWorked ? "ok  " : "FAIL") field_room: \(roomDetail)")
 
 // 6. The button, as VoiceOver reads it.
 let axApp = AXUIElementCreateApplication(pid)

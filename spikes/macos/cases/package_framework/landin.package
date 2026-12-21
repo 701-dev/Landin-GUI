@@ -1,6 +1,6 @@
 -- What the trial lacked: saying in the manifest that a program needs a
--- framework, or is an application bundle with an Info.plist.  There is
--- no statement for either, so this line is refused with L0702.
+-- framework.  There is no statement for it, so this line is refused with
+-- L0702.
 package    dev701/frameworkcase
 kind       program
 program    case  .

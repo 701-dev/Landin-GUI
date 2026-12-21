@@ -59,6 +59,8 @@ cg_bitmap_image_t: type = extern(c) (context: usize) -> (image: usize)
 cg_draw_image_t: type = extern(c) (context: usize, where: rect, image: usize) -> none
 cg_scale_t: type = extern(c) (context: usize, sx: f64, sy: f64) -> none
 cg_text_position_t: type = extern(c) (context: usize, x: f64, y: f64) -> none
+cg_state_t: type = extern(c) (context: usize) -> none
+cg_clip_t: type = extern(c) (context: usize, where: rect) -> none
 cg_interpolation_t: type = extern(c) (context: usize, quality: i32) -> none
 ct_font_t: type = extern(c) (name: usize, size: f64, matrix: usize) -> (font: usize)
 ct_line_t: type = extern(c) (attributed: usize) -> (line: usize)
@@ -105,6 +107,9 @@ api: type = struct
     font_key: usize
     srgb_name: usize
     post_notification: usize
+    save_state: usize
+    restore_state: usize
+    clip_to_rect: usize
 end api
 
 mut fns: api = zeroed
@@ -128,6 +133,9 @@ find_functions: () -> none =
     fns.scale_ctm = sym("CGContextScaleCTM")
     fns.text_position = sym("CGContextSetTextPosition")
     fns.interpolation = sym("CGContextSetInterpolationQuality")
+    fns.save_state = sym("CGContextSaveGState")
+    fns.restore_state = sym("CGContextRestoreGState")
+    fns.clip_to_rect = sym("CGContextClipToRect")
     fns.font_create = sym("CTFontCreateWithName")
     fns.line_create = sym("CTLineCreateWithAttributedString")
     fns.line_draw = sym("CTLineDraw")
@@ -196,9 +204,14 @@ make_line: (bytes: []u8, with_font: usize) -> (line: usize) =
     release(text)
 end make_line
 
+-- Fill a box, clipped to the image so that nothing wraps into another row.
 fill: (where: box, colour: u32) -> none =
-    for y in where.y * scale..<(where.y + where.h) * scale do
-        for x in where.x * scale..<(where.x + where.w) * scale do
+    mut right: usize = (where.x + where.w) * scale
+    if right > image_width then right = image_width end if
+    mut bottom: usize = (where.y + where.h) * scale
+    if bottom > image_height then bottom = image_height end if
+    for y in where.y * scale..<bottom do
+        for x in where.x * scale..<right do
             pixels[y * image_width + x] = colour
         end for
     end for
@@ -244,10 +257,24 @@ draw_line: (line: usize, left: usize, baseline: usize) -> none =
     line_draw(line, bitmap)
 end draw_line
 
+-- Draw `line` as draw_line does, clipped to the inside of `inside`.
+draw_line_within: (line: usize, left: usize, baseline: usize, inside: box) -> none =
+    save := cg_state_t(fns.save_state)
+    restore := cg_state_t(fns.restore_state)
+    clip := cg_clip_t(fns.clip_to_rect)
+    save(bitmap)
+    clip(bitmap, (origin: (x: f64(inside.x + 2), y: f64(height - inside.y - inside.h + 2)),
+                  size: (width: f64(inside.w - 4), height: f64(inside.h - 4))))
+    draw_line(line, left, baseline)
+    restore(bitmap)
+end draw_line_within
+
 -- A vertical bar one point wide at x points right of `left`.
 bar: (left: usize, x: f64, top: usize, tall: usize, colour: u32) -> none =
     mut at: usize = left
     if x > 0.0 then at = left + usize(x) end if
+    -- Only inside the field: a caret or underline past its edge is not drawn.
+    if at + 3 > field_box.x + field_box.w then return end if
     fill((x: at, y: top, w: 1, h: tall), colour)
 end bar
 
