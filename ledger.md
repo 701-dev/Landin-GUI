@@ -6,14 +6,14 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Agents
 
-- R2.10: mac:c2be7fe4-16fb-4795-90ea-a2827be3d03b on mac (claude/claude-opus-5-5, medium; started 2026-12-21T16:52Z, in /Users/jan/src/Landin-GUI-r2-10)
+(none running)
 
 ## Order
 
 - Each item gates alone (Q-1 default).
-- Running: R2.10 (macOS window trial, on `mac`).
-- After R2.10 promotes and claims R2 gate: hand over to generation 2 (phase gate claimed).
+- Phase R1 (R1.10, R1.20) and phase R2 (R2.10, R2.20) are complete; both gates are claimed.
+- No phase R3 is defined in `ROADMAP.md` yet; awaiting maintainer direction / next phase.
 
 ## Owed
 
-(none)
+- Report phase R2 completion (R2.10 at `57015f533bac`, D-56, R2 gate claimed, open questions Q-52 and Q-53) to Jan.
