@@ -39,7 +39,7 @@ becomes a history.
 - An accessibility snapshot of roles, states, rectangles and names is
   shown from one frame's finish to the next's, apart from the frame's
   storage ([0220], [0230]).
-- Shown by `refine test`, module `frame`, twelve cases.
+- Shown by `refine test`, module `frame`, fourteen cases.
 
 ## What does not exist yet
 

@@ -64,7 +64,7 @@ public no_order: u32 = 0xffffffff
 
 --- One record of the persistent store, kept between frames by id.  A
 --- record whose `which` is absent is free.  `parent` and `order` are
---- where the widget stood in the frame it was last seen in: its
+--- where the widget stood in the last finished frame that declared it: its
 --- parent's id, and its position among that frame's focusable widgets
 --- counting from zero, or `no_order`.  `data` is the widget's own.
 public entry: type = struct
@@ -217,8 +217,8 @@ end start
 
 --- Declare that the widget `which`, a child of `parent`, is in this
 --- frame.  A focusable widget takes the next position among the
---- frame's focusable widgets, and its parent and position are kept in
---- the store.  Refused, and false, outside a frame, for the absent id,
+--- frame's focusable widgets, and a record in the store, which takes
+--- its parent and position when the frame finishes.  Refused, and false, outside a frame, for the absent id,
 --- for an id already declared in this frame, and when the frame's list
 --- of widgets is full.
 public appear: (inout s: session, which: ident.id, parent: ident.id,
@@ -250,12 +250,8 @@ public appear: (inout s: session, which: ident.id, parent: ident.id,
     s.widget_count = s.widget_count + 1
     placed = true
     held := if focusable then admit(s, which) else locate(s, which) end if
-    slot := held.slot
     if held.kept then
-        s.store[slot].parent = parent
-        s.store[slot].order = order
-        s.store[slot].focusable = focusable
-        s.store[slot].seen = s.number
+        s.store[held.slot].seen = s.number
     end if
 end appear
 
@@ -266,7 +262,11 @@ end appear
 public keep: (inout s: session, which: ident.id) -> (slot: usize, kept: bool) =
     slot = 0
     kept = false
-    if not s.open or which == ident.absent() then
+    if not s.open then
+        return
+    end if
+    if which == ident.absent() then
+        s.report.absent_ids = s.report.absent_ids + 1
         return
     end if
     held := admit(s, which)
@@ -393,7 +393,11 @@ end wake_at
 --- refused, and false.
 public compose: (inout s: session, which: ident.id, caret: rect) -> (asked: bool) =
     asked = false
-    if not s.open or which == ident.absent() then
+    if not s.open then
+        return
+    end if
+    if which == ident.absent() then
+        s.report.absent_ids = s.report.absent_ids + 1
         return
     end if
     if s.requests.compose <> ident.absent() then
@@ -409,7 +413,11 @@ end compose
 --- later one is refused, and false.
 public focus: (inout s: session, which: ident.id) -> (asked: bool) =
     asked = false
-    if not s.open or which == ident.absent() then
+    if not s.open then
+        return
+    end if
+    if which == ident.absent() then
+        s.report.absent_ids = s.report.absent_ids + 1
         return
     end if
     if s.requests.focus <> ident.absent() then
@@ -420,14 +428,27 @@ public focus: (inout s: session, which: ident.id) -> (asked: bool) =
     asked = true
 end focus
 
---- Close the frame: release each record of the store not seen for more
---- than `linger` frames, and show the snapshot that was built.  The
+--- Close the frame: give each record of a widget declared in it that
+--- widget's parent, position and whether it was focusable, release
+--- each record not seen for more than `linger` frames, and show the
+--- snapshot that was built.  Until then a record says where its widget
+--- stood in the last finished frame that declared it, so the neighbours
+--- a widget had there can be found while the next frame is built.  The
 --- drawing commands, requests and report stay readable until the next
 --- frame starts.  Outside a frame it does nothing.
 public finish: (inout s: session) -> none =
     if not s.open then
         return
     end if
+    for index in usize(0)..<s.widget_count do
+        placed := s.widgets[index]
+        held := locate(s, placed.which)
+        if held.kept then
+            s.store[held.slot].parent = placed.parent
+            s.store[held.slot].order = placed.order
+            s.store[held.slot].focusable = placed.order <> no_order
+        end if
+    end for
     for each in s.store do
         if each.which <> ident.absent() and s.number - each.seen > s.linger then
             each = (which: ident.absent(), parent: ident.absent(),

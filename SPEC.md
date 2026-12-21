@@ -100,20 +100,28 @@ counted (`commands_refused`), and the commands before it stand. Pinned by
 ## The persistent store
 
 [0150] The store holds at most one record per id. A record holds the
-id, the parent and position the widget had in the last frame it was
-declared in, whether it was focusable then, the number of the last frame
-it was seen in, and four words of 64 bits that are the widget's own,
+id, the parent and position the widget had in the last finished frame
+that declared it, whether it was focusable then, the number of the last
+frame it was seen in, and four words of 64 bits that are the widget's own,
 zero when the record is made. `frame.over` clears every record, and a
 record whose id is absent is free. `frame.find` gives the slot of an
 id's record. Pinned by `test_state_is_admitted_and_kept`.
 
 [0160] Admission. `frame.keep(which)` gives the record of `which`, made
 in a free slot the first time it is asked for, and marks it seen in this
-frame. Declaring a focusable widget admits its record in the same way,
-so that its parent and position are kept; declaring any widget that has
-a record updates them. A widget with no record and no need of one has
-none. Pinned by `test_state_is_admitted_and_kept` and
-`test_focusable_widgets_keep_parent_and_order`.
+frame; for the absent id it is refused and counted (`absent_ids`).
+Declaring a focusable widget admits its record in the same way, so that
+its parent and position are kept, and declaring any widget that has a
+record marks it seen. When a frame finishes, the record of each widget
+it declared takes that widget's parent, position and whether it was
+focusable, however late in the frame the record was made. Until then a
+record keeps the last finished frame's, so the neighbours a widget had
+in that frame can be found while the next is built. A widget with no
+record and no need of one has none. Pinned by
+`test_state_is_admitted_and_kept`,
+`test_focusable_widgets_keep_parent_and_order`,
+`test_positions_stand_until_the_frame_finishes` and
+`test_a_record_made_late_takes_the_declared_parent`.
 
 [0170] Refusal. When no slot is free, the record is refused and counted
 (`state_refused`), `keep` says it kept nothing, and the widget works
@@ -129,7 +137,7 @@ next frame on, and counted in `retired`, which is no refusal: with
 not see it, and with `linger` 1 a widget that is out for one frame keeps
 its record (D-98). A record admitted again after its release starts from
 zero. Until it is released, the record of a widget that disappeared
-still says its parent and position in the last frame it was seen in.
+still says its parent and position in the last frame that declared it.
 Pinned by `test_retirement_after_linger`,
 `test_retirement_with_no_linger` and
 `test_focusable_widgets_keep_parent_and_order`.
@@ -151,7 +159,8 @@ Pinned by `test_time_and_wake`.
 
 [0210] `compose` names the widget whose text the input method composes,
 with its caret's rectangle, and `focus` the widget asked to take focus;
-each is absent when nothing asked. The first request of a kind in a
+each is absent when nothing asked. A request naming the absent id is
+refused and counted (`absent_ids`). The first request of a kind in a
 frame stands, and a later one is refused and counted
 (`requests_refused`) (D-99). Pinned by `test_requests_first_stands`.
 

@@ -251,7 +251,7 @@ test_duplicate_and_absent_ids_are_refused: (inout each: test.case) -> none =
     test.check(each, not keeps(s, ident.absent()), "the absent id keeps nothing")
     finish(s)
     test.equal_u64(each, u64(s.report.duplicates), 1)
-    test.equal_u64(each, u64(s.report.absent_ids), 1)
+    test.equal_u64(each, u64(s.report.absent_ids), 2)
     test.equal_u64(each, u64(lenof widgets(s)), 1)
     test.equal_u64(each, u64(s.focusable_count), 1)
 end test_duplicate_and_absent_ids_are_refused
@@ -383,7 +383,9 @@ test_requests_first_stands: (inout each: test.case) -> none =
     test.check(each, focus(s, other), "the first focus request stands")
     test.check(each, not focus(s, field), "a second is refused")
     test.check(each, not focus(s, ident.absent()), "the absent id is no request")
+    test.check(each, not compose(s, ident.absent(), box(0, 0, 1, 1)), "nor for composition")
     finish(s)
+    test.equal_u64(each, u64(s.report.absent_ids), 2)
     test.check(each, s.requests.compose == field, "composition goes to the field")
     test.equal_u64(each, u64(s.requests.caret.x), 10)
     test.check(each, s.requests.focus == other, "focus goes to the first asked")
@@ -422,3 +424,77 @@ test_nothing_outside_a_frame: (inout each: test.case) -> none =
     test.equal_bytes(each, name_of(view, 0), "OK")
     finish(s)
 end test_nothing_outside_a_frame
+
+--  Declare three focusable children of `form` in the order given, and
+--  finish the frame.
+three: (inout s: session, form: ident.id, first: ident.id,
+        second: ident.id, third: ident.id) -> none =
+    start(s, no_events, instant(0))
+    _ = appear(s, first, form, true)
+    _ = appear(s, second, form, true)
+    _ = appear(s, third, form, true)
+    finish(s)
+end three
+
+--  The position the store gives `which`, or `no_order`.
+order_of: (s: session, which: ident.id) -> (order: u32) =
+    held := find(s, which)
+    order = if held.found then s.store[held.slot].order else no_order end if
+end order_of
+
+test_positions_stand_until_the_frame_finishes: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    form := named("form")
+    a := ident.child(form, "a")
+    b := ident.child(form, "b")
+    c := ident.child(form, "c")
+    --  Two histories that end in the same frame, A and C without B:
+    --  while that frame is built, each still reads as it was.
+    three(s, form, a, b, c)
+    start(s, no_events, instant(0))
+    _ = appear(s, a, form, true)
+    _ = appear(s, c, form, true)
+    test.equal_u64(each, u64(order_of(s, a)), 0)
+    test.equal_u64(each, u64(order_of(s, b)), 1)
+    test.equal_u64(each, u64(order_of(s, c)), 2)
+    finish(s)
+    three(s, form, c, b, a)
+    start(s, no_events, instant(0))
+    _ = appear(s, a, form, true)
+    _ = appear(s, c, form, true)
+    test.equal_u64(each, u64(order_of(s, c)), 0)
+    test.equal_u64(each, u64(order_of(s, b)), 1)
+    test.equal_u64(each, u64(order_of(s, a)), 2)
+    finish(s)
+    --  Finished, the frame's own positions stand.
+    test.equal_u64(each, u64(order_of(s, a)), 0)
+    test.equal_u64(each, u64(order_of(s, c)), 1)
+end test_positions_stand_until_the_frame_finishes
+
+test_a_record_made_late_takes_the_declared_parent: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    form := named("form")
+    field := ident.child(form, "field")
+    start(s, no_events, instant(0))
+    _ = appear(s, field, form, false)
+    test.check(each, keeps(s, field), "the record is made after the declaration")
+    finish(s)
+    held := find(s, field)
+    test.check(each, s.store[held.slot].parent == form, "it takes the declared parent")
+    test.equal_u64(each, u64(s.store[held.slot].order), u64(no_order))
+    test.check(each, not s.store[held.slot].focusable, "and is not focusable")
+end test_a_record_made_late_takes_the_declared_parent
