@@ -133,7 +133,7 @@ checks; `python3 check.py` notes each part still marked `TEMPLATE:`.
 
 ### R1.10 — The product named, specified and begun
 
-Status: planned
+Status: active
 Depends on: none
 
 Write what the product is: `README.md`, the scope paragraphs of this
