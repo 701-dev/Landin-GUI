@@ -61,6 +61,10 @@ public act_erase_next: action = action(12)
 public act_text_start: action = action(13)
 public act_text_end: action = action(14)
 
+--- A text event, `commit` or `preedit`, addressed to the widget that
+--- held focus when it was taken; the deed's position names the event.
+public act_text: action = action(15)
+
 --- A key bound to an action.  The action is taken on the edge `pressed`
 --- names: true for the key's press, false for its release.
 public binding: type = struct
@@ -191,10 +195,13 @@ steer: (inout s: session, events: []event) -> none =
             pointer(x, y, pressed): begin
             end
             commit(text): begin
+                deliver(s, s.focused, act_text, index)
                 s.composing = false
             end
             preedit(text, caret): begin
+                deliver(s, s.focused, act_text, index)
                 s.composing = lenof text > 0
+                s.composer = s.focused
             end
         end match
     end for

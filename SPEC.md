@@ -202,10 +202,12 @@ does not fit in what is left of the text is left out whole, never cut
 part way: the node is kept with an empty name, `name_cut` set, and
 counted (`names_cut`). Pinned by `test_full_lists_refuse`.
 
-[0250] `frame.value` gives the node last added in the frame its value, a
-text field's text, copied into the snapshot's text as a name is and
-read back by `frame.value_of`; a node has an empty value until given
-one. It is refused outside a frame and before the frame's first node. A
+[0250] `frame.value(which, text)` gives the node last added in the frame
+its value, a text field's text, copied into the snapshot's text as a
+name is and read back by `frame.value_of`; a node has an empty value
+until given one. It is refused outside a frame and when the last node
+of the frame is not `which`'s, as when `which`'s node was refused, so a
+value never lands on another widget's node. A
 value that does not fit is left out whole: the node keeps an empty
 value, `value_cut` set, counted in `names_cut`. Pinned by
 `test_text_runs_and_values`.
@@ -248,7 +250,8 @@ the list into which actions are delivered. They take effect when the
 next frame starts, so the deeds already delivered stay readable until
 then; until a frame starts after the first call no key is bound. A key event whose code and edge match a binding takes the action
 of the first binding that matches, unless a composition is open
-([0700]); a pointer event and a text event take none; an
+([0700]); a text event takes `text`, delivered to the focused widget
+([0700]); a pointer event takes none; an
 encoder's `turn` of n steps takes n `next` when n is positive and n
 `previous` when it is negative. A long press is the platform's to
 recognise, as a key of its own. The actions are taken in the order of
@@ -284,8 +287,8 @@ frame, in the order they were declared:
   it. Otherwise it is delivered to the modal in effect, or to F when no
   modal is.
 - Every other action is delivered to F: `press`, a desktop's Space,
-  and the text field's edits `erase_previous`, `erase_next`,
-  `text_start` and `text_end` ([0710]).
+  the text field's edits `erase_previous`, `erase_next`, `text_start`
+  and `text_end`, and `text` ([0710]).
 
 Pinned by `test_tab_moves_through_the_stops`,
 `test_a_composite_is_one_stop_with_roving_focus`,
@@ -564,7 +567,8 @@ its name, inside the frame and the inset on the `panel` only; and a text
 field a line of body text of the width asked, with the inset and the
 frame on every side. A button is at least the least pointer target each
 way, and a check box and a field at least as high. A widget is drawn in
-the box it is given, whatever its size, and a name that does not fit in
+the box it is given, whatever its size, a check box's box never larger
+than the room inside it, and a name that does not fit in
 a label, a button or a check box is elided as [0470] says, its node's
 name whole. Pinned by `test_a_label_names_and_takes_nothing`,
 `test_a_checkbox_turns_over` and `test_the_form_on_a_panel`.
@@ -626,8 +630,10 @@ pixels inside it, or the whole box when it is less than 5. Text is in
 the text token, in the text on the highlight on the inversion, and in
 the disabled token when disabled, which the panel draws in its sparse
 pattern; where `panel_look` says `label_struck` a one pixel rule in the
-same token crosses the text's middle. Pinned by
-`test_a_checkbox_turns_over` and `test_the_form_on_a_panel`.
+same token crosses the middle of a button's, a check box's or a text
+field's text. Pinned by
+`test_a_checkbox_turns_over`, `test_small_boxes_and_struck_text` and
+`test_the_form_on_a_panel`.
 
 [0680] Each widget lays out its parts from the start of its box and, in
 right-to-left text, mirrors them across its box's centre ([0400]): a
@@ -640,24 +646,36 @@ from its right. Pinned by `test_right_to_left_mirrors_a_widget`.
 method or the keyboard enters, which ends any composition, and
 `preedit`, the input method's composition with its caret as a byte
 offset, replacing the last; a `preedit` with no text cancels the
-composition. A composition is open, and `frame.composing` true, from a
-`preedit` with text until a `commit`, a `preedit` with no text, or the
-finish of a frame that made no composition request ([0210]). While it is
+composition. Each text event is addressed to the widget that holds
+focus when the session takes it, in the order of the frame's events
+([0310]), as the action `text` delivered to that widget at the event's
+position ([0340]); with no widget focused it is addressed to none. A
+composition is open, and `frame.composing` true, from a `preedit` with
+text until a `commit`, a `preedit` with no text, or the finish of a
+frame after which the widget that held focus when the composition was
+taken holds focus no longer or made no composition request ([0210]).
+While it is
 open, key events take no action ([0310]): Enter, Escape and the rest
 belong to the input method, not to focus, a field's submission, a
 default button or a modal. Pinned by
-`test_keys_wait_for_the_input_method` in `frame/focus_test.ldn` and
-`test_a_field_composes_with_the_input_method`.
+`test_keys_wait_for_the_input_method` in `frame/focus_test.ldn`,
+`test_a_field_composes_with_the_input_method` and
+`test_text_goes_where_focus_was`.
 
 [0710] A text field has the role `text_field` and is a stop. Its value,
 its caret and its composition are in a `widget.editor` over storage the
 application supplies, `widget.editing(text, preedit)`: the value is
 bounded by `text` and the composition by `preedit`, and neither is part
-of the other. While the field has focus, is enabled and input may reach
-it, it takes the frame's events in their order, each action delivered
-to it ([0340]) at the position of the event that gave it: a `commit`
+of the other. While the field is enabled and input may reach it, it
+takes the frame's events in their order, with each action delivered to
+it ([0340]) at the position of the event that gave it, so the text and
+the keys addressed to it while it held focus are taken even when a
+later event of the frame moved focus away: a `commit` addressed to it
 ends the composition and inserts its text at the caret, the caret after
-it; a `preedit` replaces the composition; `next_item` and
+it; a `preedit` addressed to it replaces the composition; a single line
+holds no line break, so in either a carriage return and a line feed
+together, either alone, U+2028 and U+2029 are each entered as one
+space; `next_item` and
 `previous_item` move the caret to the next or the previous boundary
 `step` gives ([0460], D-130); `text_start` and `text_end` move it to the
 start or the end; `erase_previous` and `erase_next` erase from the
@@ -665,12 +683,14 @@ caret to the boundary before or after it; `activate` submits the field
 when no composition is open; and `press` and every other action do
 nothing, as Space is text in a field. While a composition is open it
 takes no action. Text that does not fit, a `commit` past `text` or a
-`preedit` past `preedit`, is refused whole and changes nothing,
-counted in the report (`text_refused`) and said by the field's
-`refused`. A field that has no focus drops its composition. The
+`preedit` past `preedit`, is refused whole and changes nothing, each
+event so refused counted in the report (`text_refused`) and said by
+the field's `refused`. A field that has no focus when it has taken the
+frame's events drops its composition. The
 field's node has the field's value ([0250]), never its composition.
-Pinned by `test_a_field_edits_its_value` and
-`test_a_field_composes_with_the_input_method`.
+Pinned by `test_a_field_edits_its_value`,
+`test_a_field_composes_with_the_input_method` and
+`test_text_goes_where_focus_was`.
 
 [0720] A field draws the value before its caret, the composition and
 the rest of the value as runs in the `body` face, one after the other
@@ -683,20 +703,25 @@ focus asks the input method to compose into it ([0210]), with its
 caret's rectangle, so that the platform places its candidate window
 there. The rectangle comes from the advance of the text before the
 caret, in logical order, mirrored in right-to-left text, which is exact
-for a run of one direction. A pointer's press inside the field drops
-the composition and places the caret at the boundary `fit` gives before
-the point. Pinned by `test_a_field_edits_its_value`,
+for a run of one direction. A pointer's press inside the field places
+the caret at the boundary `fit` gives before the point, unless a
+composition is open, which the press leaves, with the caret, to the
+input method. Pinned by `test_a_field_edits_its_value`,
 `test_a_field_composes_with_the_input_method` and
 `test_right_to_left_mirrors_a_widget`.
 
 [0730] The first widgets run as a form, a label, a text field, a check
-box and a button, laid out by `layout.arrange`, in a 128 by 64 `panel`
-driven by three keys and in a `host` driven by a desktop's keys and its
-pointer, with no window and no loop: each is read through its drawing
-commands, its snapshot and its requests, operated by keys alone, given
-a composition that is committed and one that is cancelled, has its
-focused field disappear, with focus going to the widget after it and
-the composition closing, and runs with a store of one record, every
-widget still working. Pinned by `test_the_form_on_a_panel`,
+box and a button, laid out by `layout.arrange`, with no window and no
+loop, each read through its drawing commands, its snapshot and its
+requests. In a 128 by 64 `panel` the panel's three keys alone reach
+every widget, submit the field, check the box and press the button; the
+panel has no input method, and its text comes as a keypad's `commit`.
+In a `host` a desktop's keys and its pointer operate it, and the field
+is given a composition that is committed and one that is cancelled, and
+disappears while focused and composing, focus going to the widget
+after it and the composition closing; on the panel too the focused
+field disappears and focus goes to the widget after it. On both, with
+a store of one record, every widget still works by the profile's
+keys. Pinned by `test_the_form_on_a_panel`,
 `test_the_form_on_a_host` and `test_the_form_with_a_full_store` in
 `widget/form_test.ldn`.

@@ -4,9 +4,9 @@
 --  no window and no loop in a 128 by 64 `panel` driven by three keys and
 --  in a 320 by 200 `host` driven by a desktop's keyboard, each read back
 --  through its drawing commands, its accessibility snapshot and its
---  requests: operation by keys alone, the input method's composition,
---  commit and cancel, the focused widget's disappearance, and a full
---  store.  The stub measure, the desktop's keys and the readers are
+--  requests: operation by keys alone on both, the input method's
+--  composition, commit and cancel on the host, which alone has one, the
+--  focused widget's disappearance, and a full store on both.  The stub measure, the desktop's keys and the readers are
 --  `widget_test.ldn`'s.
 import core/test
 import dev701/gui/frame
@@ -42,8 +42,6 @@ reopen_ka: [1]frame.event = [(kind: frame.preedit(text: "ka", caret: 2))]
 --  A click on the host's check box, at (7, 41) and 24 high.
 click_agree: [2]frame.event = [(kind: frame.pointer(x: 9, y: 53, pressed: true)),
                                (kind: frame.pointer(x: 9, y: 53, pressed: false))]
-two_tabs: [2]frame.event = [(kind: frame.key(code: tab_key, pressed: true)),
-                            (kind: frame.key(code: tab_key, pressed: true))]
 
 --  What the application keeps of its form between frames: the check
 --  box's value and how often the form was sent.
@@ -188,6 +186,8 @@ test_the_form_on_a_panel: (inout each: test.case) -> none =
     test.equal_bytes(each, value(e), "Ada")
     test.equal_bytes(each, shown_value(s, named("name")), "Ada")
     test.check(each, wrote(s, named("name"), "Ada", theme.token_text), "the field shows its value")
+    form(s, st, view, panel_select, 3, true, e, kept, out)
+    test.equal_u64(each, u64(kept.submitted), 1)
     form(s, st, view, panel_down, 3, true, e, kept, out)
     test.check(each, frame.focused(s) == named("agree"), "down moves to the check box")
     form(s, st, view, panel_select, 4, true, e, kept, out)
@@ -304,56 +304,64 @@ test_the_form_on_a_host: (inout each: test.case) -> none =
 end test_the_form_on_a_host
 
 --  A store of one record: the field's is kept and the others are
---  refused, and the form still works by keys alone on both profiles.
+--  refused, and the form still works, by the panel's three keys on the
+--  panel and by a desktop's keys on the host.  `forward` moves to the
+--  next stop and `choose` activates; text comes as a commit.
+crowded: (inout each: test.case, st: style, view: frame.rect, keys: []frame.binding,
+          forward: []frame.event, choose: []frame.event) -> none =
+    mut store: [1]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [64]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, keys, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    test.equal_u64(each, u64(s.report.state_refused), 2)
+    test.check(each, not frame.clean(s.report), "the refusals are reported")
+    test.equal_u64(each, u64(node_count(s)), 4)
+    form(s, st, view, forward, 1, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("name"), "the keys reach the field")
+    form(s, st, view, typed_jo, 2, true, e, kept, out)
+    test.equal_bytes(each, value(e), "Jo")
+    form(s, st, view, choose, 3, true, e, kept, out)
+    test.equal_u64(each, u64(kept.submitted), 1)
+    form(s, st, view, forward, 4, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("agree"), "and the check box, which has no record")
+    form(s, st, view, choose, 5, true, e, kept, out)
+    test.check(each, kept.checked, "which still turns over")
+    form(s, st, view, forward, 6, true, e, kept, out)
+    form(s, st, view, choose, 7, true, e, kept, out)
+    test.equal_u64(each, u64(kept.sent), 1)
+    test.check(each, described(s, named("send"), frame.role_button, "Send", frame.state_focused), "the button is described focused")
+    --  The focused button, which has no record, disappears: focus goes
+    --  to the first widget that can hold it.
+    frame.start(s, no_events, frame.instant(8))
+    _ = label(s, st, named("label"), ident.root(), out[0].area, "Name")
+    _ = field(s, st, named("name"), ident.root(), out[1].area, "Name", true, e)
+    frame.finish(s)
+    test.check(each, frame.focused(s) == named("name"), "focus falls to the first stop")
+    form(s, st, view, no_events, 9, true, e, kept, out)
+    form(s, st, view, forward, 10, true, e, kept, out)
+    form(s, st, view, forward, 11, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("send"), "and the keys still go round")
+end crowded
+
 test_the_form_with_a_full_store: (inout each: test.case) -> none =
     mut panel_cell: u8 = 6
     mut host_cell: u8 = 8
-    styles: [2]style = [panel_style(addr panel_cell), host_style(addr host_cell, layout.left_to_right)]
-    views: [2]frame.rect = [(x: 0, y: 0, width: 128, height: 64), (x: 0, y: 0, width: 320, height: 200)]
-    for st, index in styles do
-        view := views[index]
-        mut store: [1]frame.entry = zeroed
-        mut roster: [8]frame.widget = zeroed
-        mut drawn: [64]frame.command = zeroed
-        mut nodes_a: [8]frame.node = zeroed
-        mut text_a: [64]u8 = zeroed
-        mut nodes_b: [8]frame.node = zeroed
-        mut text_b: [64]u8 = zeroed
-        mut letters: [64]u8 = zeroed
-        mut done: [8]frame.deed = zeroed
-        mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
-        frame.navigation(s, desktop, done)
-        frame.lettering(s, letters)
-        mut value_bytes: [16]u8 = zeroed
-        mut preedit_bytes: [8]u8 = zeroed
-        mut e := editing(value_bytes, preedit_bytes)
-        mut kept: model = (checked: false, sent: 0, submitted: 0)
-        mut out: [4]layout.slot = zeroed
-        form(s, st, view, no_events, 0, true, e, kept, out)
-        test.equal_u64(each, u64(s.report.state_refused), 2)
-        test.check(each, not frame.clean(s.report), "the refusals are reported")
-        test.equal_u64(each, u64(node_count(s)), 4)
-        form(s, st, view, tab, 1, true, e, kept, out)
-        test.check(each, frame.focused(s) == named("name"), "Tab reaches the field")
-        form(s, st, view, typed_jo, 2, true, e, kept, out)
-        test.equal_bytes(each, value(e), "Jo")
-        form(s, st, view, tab, 3, true, e, kept, out)
-        test.check(each, frame.focused(s) == named("agree"), "and the check box, which has no record")
-        form(s, st, view, space, 4, true, e, kept, out)
-        test.check(each, kept.checked, "which still turns over")
-        form(s, st, view, tab, 5, true, e, kept, out)
-        form(s, st, view, enter, 6, true, e, kept, out)
-        test.equal_u64(each, u64(kept.sent), 1)
-        test.check(each, described(s, named("send"), frame.role_button, "Send", frame.state_focused), "the button is described focused")
-        --  The focused button, which has no record, disappears: focus
-        --  goes to the first widget that can hold it.
-        frame.start(s, no_events, frame.instant(7))
-        _ = label(s, st, named("label"), ident.root(), out[0].area, "Name")
-        _ = field(s, st, named("name"), ident.root(), out[1].area, "Name", true, e)
-        frame.finish(s)
-        test.check(each, frame.focused(s) == named("name"), "focus falls to the first stop")
-        form(s, st, view, no_events, 8, true, e, kept, out)
-        form(s, st, view, two_tabs, 9, true, e, kept, out)
-        test.check(each, frame.focused(s) == named("send"), "and Tab still goes round")
-    end for
+    crowded(each, panel_style(addr panel_cell), (x: 0, y: 0, width: 128, height: 64), panel_keys,
+            panel_down, panel_select)
+    crowded(each, host_style(addr host_cell, layout.left_to_right), (x: 0, y: 0, width: 320, height: 200),
+            desktop, tab, enter)
 end test_the_form_with_a_full_store

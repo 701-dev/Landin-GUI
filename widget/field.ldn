@@ -61,13 +61,14 @@ public field_size: (st: style, width: i32) -> (size: layout.size) =
             height: larger(line_of(st, measure.face_body) + pad, st.sizes.target_min))
 end field_size
 
---- A single-line text field over the editor `e`.  While it has focus,
---- is enabled and input may reach it, it takes the frame's events in
---- their order: text committed is inserted at the caret, a composition
---- replaces the last, a pointer's press places the caret, and the
---- actions delivered to it edit and move the caret; and it asks the
---- input method to compose into it at its caret's rectangle.  Without
---- focus it drops any composition.  A press inside it asks for focus.
+--- A single-line text field over the editor `e`.  While it is enabled
+--- and input may reach it, it takes the frame's events in their order:
+--- text addressed to it, as it held focus when the text came, is
+--- inserted at the caret, a composition replaces the last, a pointer's
+--- press places the caret, and the actions delivered to it edit and
+--- move the caret.  With focus it asks the input method to compose into
+--- it at its caret's rectangle; without, it drops any composition.  A
+--- press inside it asks for focus.
 public field: (inout s: frame.session, st: style, which: ident.id, parent: ident.id,
                area: frame.rect, name: []u8, enabled: bool, inout e: editor)
               -> (outcome: edited) =
@@ -82,11 +83,6 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
         e.caret = e.length
     end if
     live := enabled and frame.reachable(s, which)
-    focused := live and frame.has_focus(s, which)
-    if not focused then
-        e.preedit_length = 0
-        e.preedit_caret = 0
-    end if
     face := measure.face_body
     lh := line_of(st, face)
     pad := 1 + st.sizes.inset
@@ -96,49 +92,59 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     m := st.measurer
     if live then
         mut asks := false
+        mut refusals: u32 = 0
         mut cursor := usize(0)
         deeds := frame.deeds(s)
         events := frame.events(s)
         for index in usize(0)..<lenof events do
+            --  The actions this event gave, and whether its text is
+            --  addressed to this field, which held focus when it came.
+            mut addressed := false
             while cursor < lenof deeds and deeds[cursor].event <= index do
-                if focused and deeds[cursor].which == which then
-                    act(st, deeds[cursor].act, e, outcome)
+                if deeds[cursor].which == which then
+                    if deeds[cursor].act == frame.act_text then
+                        addressed = deeds[cursor].event == index
+                    else
+                        act(st, deeds[cursor].act, e, outcome)
+                    end if
                 end if
                 cursor = cursor + 1
             end while
             match events[index].kind
                 frame.commit(text): begin
-                    if focused then
+                    if addressed then
                         e.preedit_length = 0
                         e.preedit_caret = 0
                         if insert(e, text) then
                             outcome.changed = true
                         else
                             outcome.refused = true
+                            refusals = refusals + 1
                         end if
                     end if
                 end
                 frame.preedit(text, caret): begin
-                    if focused then
-                        if lenof text <= lenof e.preedit then
-                            for byte, at in text do
-                                e.preedit[at] = byte
-                            end for
-                            e.preedit_length = lenof text
-                            e.preedit_caret = if caret < lenof text then caret else lenof text end if
+                    if addressed then
+                        if flat_length(text) <= lenof e.preedit then
+                            e.preedit_length = flatten(e.preedit, 0, text)
+                            upto := if caret < lenof text then caret else lenof text end if
+                            e.preedit_caret = flat_length(text[0..<upto])
                         else
                             outcome.refused = true
+                            refusals = refusals + 1
                         end if
                     end if
                 end
                 frame.pointer(x, y, pressed): begin
                     if pressed and inside(area, x, y) then
                         asks = true
-                        e.preedit_length = 0
-                        e.preedit_caret = 0
-                        scroll := scrolled(st, e, room)
-                        here := place(st, (x: x, y: y, width: 0, height: 0), area)
-                        e.caret = m.fit(m.state, face, e.text[0..<e.length], here.x - tx + scroll)
+                        --  An open composition is the input method's: the
+                        --  press leaves it and the caret where they are.
+                        if e.preedit_length == 0 then
+                            scroll := scrolled(st, e, room)
+                            here := place(st, (x: x, y: y, width: 0, height: 0), area)
+                            e.caret = m.fit(m.state, face, e.text[0..<e.length], here.x - tx + scroll)
+                        end if
                     end if
                 end
                 frame.key(code, pressed): begin
@@ -150,9 +156,13 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
         if asks then
             _ = frame.focus(s, which)
         end if
-        if outcome.refused then
-            frame.refuse_text(s)
+        if refusals > 0 then
+            frame.refuse_text(s, refusals)
         end if
+    end if
+    if not (live and frame.has_focus(s, which)) then
+        e.preedit_length = 0
+        e.preedit_caret = 0
     end if
     flags := common_states(s, which, enabled)
     focused_now := has(flags, frame.state_focused)
@@ -169,9 +179,9 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     caret_x := pen + wide_before + m.advance(m.state, face, composed[0..<e.preedit_caret])
     clip: frame.rect = (x: tx, y: area.y + 1, width: room, height: larger(area.height - 2, 0))
     ink := if enabled then theme.token_text else theme.token_disabled end if
+    look := theme.panel_look(flags, false, lh)
     if st.profile == profile_panel then
-        seen := theme.panel_look(flags, false, lh)
-        _ = theme.panel_draw(s, which, area, seen)
+        _ = theme.panel_draw(s, which, area, look)
     else
         edge := if enabled then theme.token_outline else theme.token_disabled end if
         _ = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: theme.token_surface)))
@@ -185,6 +195,12 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     run(s, st, which, area, seen_clip, face, ink, composed, pen + wide_before, ty, wide_composed)
     run(s, st, which, area, seen_clip, face, ink, after, pen + wide_before + wide_composed, ty,
         wide_after)
+    total := wide_before + wide_composed + wide_after
+    if st.profile == profile_panel and look.label == theme.label_struck and total > 0 then
+        rule: frame.rect = (x: pen, y: ty + lh / 2, width: total, height: 1)
+        _ = frame.draw(s, (widget: which, kind: frame.fill(area: layout.intersect(place(st, rule, area), seen_clip),
+                                                           colour: ink)))
+    end if
     if e.preedit_length > 0 then
         under: frame.rect = (x: pen + wide_before, y: ty + lh - 1, width: wide_composed, height: 1)
         shown := layout.intersect(place(st, under, area), seen_clip)
@@ -197,8 +213,9 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
                                                            colour: ink)))
         _ = frame.compose(s, which, placed_caret)
     end if
-    _ = frame.describe(s, which, parent, frame.role_text_field, flags, area, name)
-    _ = frame.value(s, e.text[0..<e.length])
+    if frame.describe(s, which, parent, frame.role_text_field, flags, area, name) then
+        _ = frame.value(s, which, e.text[0..<e.length])
+    end if
 end field
 
 --  Take one action delivered to the focused field.  While a
@@ -235,25 +252,64 @@ act: (st: style, what: frame.action, inout e: editor, inout outcome: edited) -> 
     end if
 end act
 
---  Insert `text` at the caret and move the caret past it; refused
---  whole, and false, when the value would not fit.
+--  Insert `text` at the caret, its line breaks flattened, and move the
+--  caret past it; refused whole, and false, when the value would not
+--  fit.
 insert: (inout e: editor, text: []u8) -> (taken: bool) =
-    taken = lenof text <= lenof e.text - e.length
+    count := flat_length(text)
+    taken = count <= lenof e.text - e.length
     if not taken then
         return
     end if
-    count := lenof text
     mut at := e.length
     while at > e.caret do
         at = at - 1
         e.text[at + count] = e.text[at]
     end while
-    for byte, index in text do
-        e.text[e.caret + index] = byte
-    end for
+    _ = flatten(e.text, e.caret, text)
     e.length = e.length + count
     e.caret = e.caret + count
 end insert
+
+--  A single line holds no line break: a carriage return and a line feed
+--  together, either alone, U+2028 and U+2029 are each entered as one
+--  space.  The length of `text` so flattened.
+flat_length: (text: []u8) -> (count: usize) =
+    count = 0
+    mut at := usize(0)
+    while at < lenof text do
+        at = at + break_at(text, at)
+        count = count + 1
+    end while
+end flat_length
+
+--  Copy `text`, flattened, into `into` from `first`; its length.
+flatten: (inout into: []mut u8, first: usize, text: []u8) -> (count: usize) =
+    count = 0
+    mut at := usize(0)
+    while at < lenof text do
+        taken := break_at(text, at)
+        if taken == 1 and text[at] <> 0x0d and text[at] <> 0x0a then
+            into[first + count] = text[at]
+        elsif taken == 1 or taken == 2 or taken == 3 then
+            into[first + count] = 0x20
+        end if
+        at = at + taken
+        count = count + 1
+    end while
+end flatten
+
+--  How many bytes from `at` one flattened byte stands for: a line
+--  break's bytes, or 1.
+break_at: (text: []u8, at: usize) -> (taken: usize) =
+    taken = 1
+    if text[at] == 0x0d and at + 1 < lenof text and text[at + 1] == 0x0a then
+        taken = 2
+    elsif text[at] == 0xe2 and at + 2 < lenof text and text[at + 1] == 0x80 and
+        (text[at + 2] == 0xa8 or text[at + 2] == 0xa9) then
+        taken = 3
+    end if
+end break_at
 
 --  Remove the bytes `first` to `last` of the value.
 erase: (inout e: editor, first: usize, last: usize) -> none =

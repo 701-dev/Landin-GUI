@@ -155,6 +155,15 @@ long_preedit: [1]frame.event = [(kind: frame.preedit(text: "kanjiko", caret: 7))
 reopen: [1]frame.event = [(kind: frame.preedit(text: "ka", caret: 2))]
 typed_ab_rtl: [1]frame.event = [(kind: frame.commit(text: "ab"))]
 
+commit_then_tab: [2]frame.event = [(kind: frame.commit(text: "x")),
+                                   (kind: frame.key(code: tab_key, pressed: true))]
+two_long: [2]frame.event = [(kind: frame.commit(text: "123456789")),
+                            (kind: frame.commit(text: "987654321"))]
+pasted: [1]frame.event = [(kind: frame.commit(text: "a\r\nb\nc\xE2\x80\xA8d"))]
+press_in_b: [1]frame.event = [(kind: frame.pointer(x: 5, y: 40, pressed: true))]
+open_kan: [1]frame.event = [(kind: frame.preedit(text: "kan", caret: 2))]
+commit_k: [1]frame.event = [(kind: frame.commit(text: "k"))]
+
 named: (key: []u8) -> (which: ident.id) =
     which = ident.child(ident.root(), key)
 end named
@@ -592,3 +601,117 @@ test_right_to_left_mirrors_a_widget: (inout each: test.case) -> none =
     frame.finish(s)
     test.check(each, drew(s, named("agree"), false, (x: 50, y: 7, width: 10, height: 10), theme.token_outline), "the box at the start, the right")
 end test_right_to_left_mirrors_a_widget
+
+--  One frame of two fields, `a` above `b`, each 100 by 24.
+two_fields: (inout s: frame.session, st: style, escaping into s events: []frame.event, at: u64,
+             inout a: editor, inout b: editor) -> (first: edited, second: edited) =
+    frame.start(s, events, frame.instant(at))
+    first = field(s, st, named("a"), ident.root(), (x: 0, y: 0, width: 100, height: 24), "A", true, a)
+    second = field(s, st, named("b"), ident.root(), (x: 0, y: 30, width: 100, height: 24), "B", true, b)
+    frame.finish(s)
+end two_fields
+
+test_text_goes_where_focus_was: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [32]frame.command = zeroed
+    mut nodes_a: [1]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [1]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut a_bytes: [8]u8 = zeroed
+    mut a_preedit: [8]u8 = zeroed
+    mut b_bytes: [8]u8 = zeroed
+    mut b_preedit: [8]u8 = zeroed
+    mut a := editing(a_bytes, a_preedit)
+    mut b := editing(b_bytes, b_preedit)
+    _ = two_fields(s, st, no_events, 0, a, b)
+    _ = two_fields(s, st, tab, 1, a, b)
+    test.check(each, frame.focused(s) == named("a"), "Tab focuses the first field")
+    --  Text then Tab in one frame: the text is the first field's, which
+    --  held focus when it came.
+    _ = two_fields(s, st, commit_then_tab, 2, a, b)
+    test.equal_bytes(each, value(a), "x")
+    test.equal_u64(each, u64(lenof value(b)), 0)
+    test.check(each, frame.focused(s) == named("b"), "and Tab moved focus after it")
+    --  With one node, the second field's node is refused, and its value
+    --  is given to no other node.
+    view := frame.shown(s)
+    test.equal_u64(each, u64(view.count), 1)
+    test.equal_bytes(each, frame.value_of(view, 0), "x")
+    --  Each refused text is counted.
+    both := two_fields(s, st, two_long, 3, a, b)
+    test.check(each, both.second.refused, "the field says it refused")
+    test.equal_u64(each, u64(s.report.text_refused), 2)
+    --  A single line takes no line break: each is entered as a space.
+    _ = two_fields(s, st, pasted, 4, a, b)
+    test.equal_bytes(each, value(b), "a b c d")
+    --  A press inside a field whose composition is open leaves it to
+    --  the input method, and keys wait until it commits.
+    _ = two_fields(s, st, back_tab, 5, a, b)
+    _ = two_fields(s, st, open_kan, 6, a, b)
+    test.check(each, frame.composing(s), "a composition is open in the first field")
+    _ = two_fields(s, st, press_in_b, 7, a, b)
+    test.check(each, frame.focused(s) == named("b"), "the press moved focus")
+    test.check(each, not frame.composing(s), "the composition closed with the field's focus")
+    sent := two_fields(s, st, enter, 8, a, b)
+    test.check(each, sent.second.submitted, "and Enter acts again")
+    test.equal_u64(each, u64(lenof composition(a)), 0)
+    _ = two_fields(s, st, open_kan, 9, a, b)
+    _ = two_fields(s, st, press_in_b, 10, a, b)
+    test.equal_bytes(each, composition(b), "kan")
+    test.check(each, frame.composing(s), "a press in the composing field keeps its composition")
+    --  The first press placed the caret at the start.
+    _ = two_fields(s, st, commit_k, 11, a, b)
+    test.equal_bytes(each, value(b), "ka b c d")
+end test_text_goes_where_focus_was
+
+test_small_boxes_and_struck_text: (inout each: test.case) -> none =
+    mut host_cell: u8 = 8
+    st := host_style(addr host_cell, layout.left_to_right)
+    mut panel_cell: u8 = 4
+    small := panel_style(addr panel_cell)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [32]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    tiny: frame.rect = (x: 10, y: 10, width: 4, height: 4)
+    frame.start(s, no_events, frame.instant(0))
+    _ = checkbox(s, st, named("agree"), ident.root(), tiny, "Yes", true, true)
+    frame.finish(s)
+    for item in frame.commands(s) do
+        match item.kind
+            frame.fill(at, ink): test.check(each, at.x >= 10 and at.y >= 10 and at.x + at.width <= 14 and at.y + at.height <= 14, "a fill inside the box")
+            frame.outline(at, ink): test.check(each, at.x >= 10 and at.y >= 10 and at.x + at.width <= 14 and at.y + at.height <= 14, "an outline inside the box")
+            frame.text(at, clip, ink, face, first, length): test.check(each, clip.x >= 10 and clip.x + clip.width <= 14, "text shown inside the box")
+        end match
+    end for
+    --  On the panel, a disabled field with glyphs below seven pixels is
+    --  struck through.
+    mut value_bytes: [8]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    e.text[0] = 0x4f
+    e.text[1] = 0x6b
+    e.length = 2
+    frame.start(s, no_events, frame.instant(1))
+    _ = field(s, small, named("name"), ident.root(), (x: 0, y: 0, width: 40, height: 10), "Name", false, e)
+    frame.finish(s)
+    test.check(each, wrote(s, named("name"), "Ok", theme.token_disabled), "the disabled field's text")
+    test.check(each, drew(s, named("name"), true, (x: 2, y: 5, width: 8, height: 1), theme.token_disabled), "struck through its middle")
+end test_small_boxes_and_struck_text

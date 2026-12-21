@@ -154,7 +154,10 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
     face := measure.face_label
     lh := line_of(st, face)
     pad := if st.profile == profile_panel then 1 + st.sizes.inset else 0 end if
-    side := if st.profile == profile_panel then larger(lh - 2, 3) else lh end if
+    --  The box is a line square, less on the panel, and never larger
+    --  than the room inside the widget's box.
+    wanted := if st.profile == profile_panel then larger(lh - 2, 3) else lh end if
+    side := larger(smaller(wanted, smaller(area.height - 2 * pad, area.width - 2 * pad)), 0)
     box: frame.rect = (x: area.x + pad, y: area.y + (area.height - side) / 2, width: side,
                        height: side)
     x := box.x + lh + st.sizes.spacing_label
@@ -166,8 +169,10 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
         seen := theme.panel_look(flags, true, lh)
         _ = theme.panel_draw(s, which, area, seen)
         ink := panel_text(seen, enabled)
-        _ = frame.draw(s, (widget: which, kind: frame.outline(area: place(st, box, area), colour: ink)))
-        if seen.box == theme.glyph_box_mark then
+        if side > 0 then
+            _ = frame.draw(s, (widget: which, kind: frame.outline(area: place(st, box, area), colour: ink)))
+        end if
+        if seen.box == theme.glyph_box_mark and side > 0 then
             mark := if side >= 5 then theme.grow(box, -2) else box end if
             _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
         end if
@@ -178,9 +183,11 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
         ink := if enabled then theme.token_text else theme.token_disabled end if
         edge := if enabled then theme.token_outline else theme.token_disabled end if
         placed := place(st, box, area)
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: placed, colour: well)))
-        _ = frame.draw(s, (widget: which, kind: frame.outline(area: placed, colour: edge)))
-        if now then
+        if side > 0 then
+            _ = frame.draw(s, (widget: which, kind: frame.fill(area: placed, colour: well)))
+            _ = frame.draw(s, (widget: which, kind: frame.outline(area: placed, colour: edge)))
+        end if
+        if now and side > 2 * larger(side / 4, 2) then
             mark := theme.grow(box, -larger(side / 4, 2))
             _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
         end if
@@ -367,6 +374,10 @@ end ring
 has: (flags: frame.states, state: frame.states) -> (yes: bool) =
     yes = flags & state == state
 end has
+
+smaller: (a: i32, b: i32) -> (least: i32) =
+    least = if a < b then a else b end if
+end smaller
 
 larger: (a: i32, b: i32) -> (most: i32) =
     most = if a > b then a else b end if

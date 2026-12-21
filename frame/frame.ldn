@@ -220,6 +220,7 @@ public session: type = struct
     relettered: bool
     letters_used: usize
     composing: bool
+    composer: ident.id
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -247,7 +248,7 @@ public over: (store: []mut entry, widgets: []mut widget,
          deeds: [], next_keys: [], next_deeds: [], rebound: false, deed_count: 0, focused: ident.absent(), entered: false,
          modal: ident.absent(), modal_next: ident.absent(), letters: [],
          next_letters: [], relettered: false, letters_used: 0,
-         composing: false)
+         composing: false, composer: ident.absent())
 end over
 
 quiet: () -> (asked: requests) =
@@ -528,17 +529,22 @@ public describe: (inout s: session, which: ident.id, parent: ident.id,
     described = true
 end describe
 
---- Give the node last added to the snapshot being built its value,
---- copied into the snapshot's text as its name is.  Refused, and false,
---- outside a frame and before any node of the frame.  A value that does
---- not fit in what is left of the text is left out whole: the node
---- keeps an empty value, `value_cut` set, counted in `names_cut`.
-public value: (inout s: session, text: []u8) -> (valued: bool) =
+--- Give the node last added to the snapshot being built, which must be
+--- the node of `which`, its value, copied into the snapshot's text as
+--- its name is.  Refused, and false, outside a frame and when the last
+--- node of the frame is not `which`'s, as when its node was refused.  A
+--- value that does not fit in what is left of the text is left out
+--- whole: the node keeps an empty value, `value_cut` set, counted in
+--- `names_cut`.
+public value: (inout s: session, which: ident.id, text: []u8) -> (valued: bool) =
     valued = false
     if not s.open or s.building.count == 0 then
         return
     end if
     last := s.building.count - 1
+    if s.building.nodes[last].which <> which then
+        return
+    end if
     at := s.building.text_used
     mut length := lenof text
     cut := length > lenof s.building.text - at
@@ -556,17 +562,20 @@ public value: (inout s: session, text: []u8) -> (valued: bool) =
     valued = not cut
 end value
 
---- Count text a widget refused because the caller's storage for it was
---- full (SPEC.md, "The input method").  Outside a frame it does nothing.
-public refuse_text: (inout s: session) -> none =
+--- Count `times` text events a widget refused because the caller's
+--- storage for them was full (SPEC.md, "The input method").  Outside a
+--- frame it does nothing.
+public refuse_text: (inout s: session, times: u32) -> none =
     if s.open then
-        s.report.text_refused = s.report.text_refused + 1
+        s.report.text_refused = s.report.text_refused + times
     end if
 end refuse_text
 
 --- Whether an input method's composition is open: from a `preedit`
 --- event with text until a `commit`, a `preedit` without text, or the
---- finish of a frame that made no `compose` request.  While it is open,
+--- finish of a frame after which that widget, the one that held focus
+--- when the composition was taken, holds focus no longer or made no
+--- `compose` request.  While it is open,
 --- keys take no action (SPEC.md, "The input method").
 public composing: (s: session) -> (yes: bool) =
     yes = s.composing
@@ -633,7 +642,7 @@ public finish: (inout s: session) -> none =
         return
     end if
     settle(s)
-    if s.requests.compose == ident.absent() then
+    if s.requests.compose <> s.composer or s.focused <> s.composer then
         s.composing = false
     end if
     for index in usize(0)..<s.widget_count do

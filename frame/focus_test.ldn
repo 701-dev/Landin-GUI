@@ -602,6 +602,7 @@ composed: [3]event = [(kind: preedit(text: "ka", caret: 2)),
                       (kind: key(code: backspace_key, pressed: true)),
                       (kind: key(code: tab_key, pressed: true))]
 held_open: [1]event = [(kind: key(code: tab_key, pressed: true))]
+opened: [1]event = [(kind: preedit(text: "ka", caret: 2))]
 committed: [2]event = [(kind: commit(text: "x")), (kind: key(code: tab_key, pressed: true))]
 
 --  One frame of the stops `name` and `ok`; `name` asks to compose when
@@ -634,16 +635,18 @@ test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
     --  position of the event that gave it among the text.
     fields(s, edits, 2)
     list := deeds(s)
-    test.equal_u64(each, u64(lenof list), 2)
-    test.check(each, list[0].act == act_erase_previous and list[0].event == 1, "Backspace is the second event")
-    test.check(each, list[1].act == act_press and list[1].event == 3, "Space the fourth")
-    test.check(each, list[0].which == named("name"), "both go to the field")
+    test.equal_u64(each, u64(lenof list), 4)
+    test.check(each, list[0].act == act_text and list[0].event == 0, "the first text is addressed to the field")
+    test.check(each, list[1].act == act_erase_previous and list[1].event == 1, "Backspace is the second event")
+    test.check(each, list[2].act == act_text and list[2].event == 2, "the second text the third")
+    test.check(each, list[3].act == act_press and list[3].event == 3, "Space the fourth")
+    test.check(each, list[0].which == named("name") and list[3].which == named("name"), "all go to the field")
     test.check(each, not composing(s), "no composition is open")
     --  While a composition is open, keys take no action: neither the
     --  edit nor Tab, in the same frame or the next.
     fields(s, composed, 3)
     test.check(each, composing(s), "a composition is open")
-    test.equal_u64(each, u64(lenof deeds(s)), 0)
+    test.equal_u64(each, u64(lenof deeds(s)), 1)
     test.check(each, focused(s) == named("name"), "Tab did not move focus")
     fields(s, held_open, 4)
     test.check(each, focused(s) == named("name"), "nor in the next frame")
@@ -651,7 +654,17 @@ test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
     fields(s, committed, 5)
     test.check(each, not composing(s), "the commit closed the composition")
     test.check(each, focused(s) == named("ok"), "and Tab after it moved focus")
+    after := deeds(s)
+    test.check(each, after[0].act == act_text and after[0].which == named("name"), "the commit before Tab is the field's")
     --  A frame with no composition request closes an open one.
     fields(s, composed, 6)
     test.check(each, not composing(s), "a preedit with no field asking closes at the finish")
+    --  A composition taken while `ok` held focus closes when the frame's
+    --  request names another widget.
+    start(s, opened, instant(7))
+    _ = appear(s, named("name"), ident.root(), true)
+    _ = appear(s, named("ok"), ident.root(), true)
+    _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10))
+    finish(s)
+    test.check(each, not composing(s), "the composition is the widget's that held focus")
 end test_keys_wait_for_the_input_method
