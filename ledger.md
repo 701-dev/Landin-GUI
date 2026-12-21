@@ -6,13 +6,14 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Agents
 
-- `R3.10`: `bcb8ed45-4dae-4bd5-a09b-3526f16b3082` on `epycmicro` (`/home/jan/src/Landin-GUI-r3-10`, `claude/claude-opus-5-5` medium `bypassPermissions`) — frame step, bounded state store, and output lists.
+- `R3.20`: `6ebac20e-7f92-4854-8c7e-f84a47dc3693` on `epycmicro` (`/home/jan/src/Landin-GUI-r3-20`, `claude/claude-opus-5-5` medium `bypassPermissions`) — focus, keyboard & panel-encoder routing (`SPEC.md [0300]+`).
+- `R3.30`: `119263e9-1b84-4044-b9bd-63e2988f9aa8` on `epycmicro` (`/home/jan/src/Landin-GUI-r3-30`, `claude/claude-opus-5-5` medium `bypassPermissions`) — layout, text-measure boundary & theme tokens (`SPEC.md [0400]+`).
 
 ## Order
 
 - Each item gates alone (Q-1 default).
 - Phase R1 (R1.10, R1.20) and phase R2 (R2.10, R2.20) are complete; both gates are claimed.
-- Phase R3 is in `ROADMAP.md` (`981d95887df5`): R3.10 is running; once R3.10 lands, R3.20 and R3.30 can run side by side, then R3.40 + R3 gate.
+- Phase R3: R3.10 landed (`a6fa36e216db`); R3.20 and R3.30 running side by side; once both land, start R3.40 + R3 gate.
 
 ## Owed
 
