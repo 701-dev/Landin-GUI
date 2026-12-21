@@ -5,8 +5,9 @@ A library for graphical user interfaces written in
 a 128 by 64 monochrome panel on a microcontroller at one end, and
 Windows, macOS, Linux and the browser at the other.
 
-**Status: begun, not usable.** The package builds and holds one module,
-widget identity. There is no window, no drawing and no widget yet.
+**Status: begun, not usable.** The package builds and holds two modules,
+widget identity and the frame's lifecycle over bounded storage. There is
+no window and no widget yet.
 [What the product does today](docs/capabilities.md) is the full list.
 
 ## What it is to become

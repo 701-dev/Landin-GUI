@@ -1,0 +1,424 @@
+--  refine test runs each test_ routine of this file.  Each drives a
+--  session from the test itself, with no loop anywhere (D-13), over
+--  storage declared in the test.
+import core/test
+import dev701/gui/ident
+
+no_events: [0]event = zeroed
+
+box: (x: i32, y: i32, width: i32, height: i32) -> (area: rect) =
+    area = (x: x, y: y, width: width, height: height)
+end box
+
+named: (key: []u8) -> (which: ident.id) =
+    which = ident.child(ident.root(), key)
+end named
+
+--  Whether the store has a record for `which`.
+has: (s: session, which: ident.id) -> (yes: bool) =
+    held := find(s, which)
+    yes = held.found
+end has
+
+--  Whether the store keeps a record for `which` when asked.
+keeps: (inout s: session, which: ident.id) -> (yes: bool) =
+    held := keep(s, which)
+    yes = held.kept
+end keeps
+
+test_a_frame_without_a_loop: (inout each: test.case) -> none =
+    events: [2]event = [(kind: key(code: 9, pressed: true)),
+                        (kind: pointer(x: 3, y: 4, pressed: false))]
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [4]command = zeroed
+    mut nodes_a: [4]node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    ok := named("ok")
+    start(s, events, instant(1000))
+    test.equal_u64(each, s.number, 1)
+    test.equal_u64(each, u64(lenof s.events), 2)
+    test.check(each, appear(s, ok, ident.root(), true), "the button is placed")
+    test.check(each, draw(s, (widget: ok, kind: fill(area: box(0, 0, 40, 12), colour: token(2)))), "the face is drawn")
+    test.check(each, draw(s, (widget: ok, kind: outline(area: box(0, 0, 40, 12), colour: token(3)))), "the frame is drawn")
+    test.check(each, describe(s, ok, ident.root(), role_button, state_focusable, box(0, 0, 40, 12), "OK"), "the button is described")
+    finish(s)
+    test.check(each, not s.open, "the frame is closed")
+    test.check(each, clean(s.report), "nothing was refused")
+    list := commands(s)
+    test.equal_u64(each, u64(lenof list), 2)
+    test.check(each, list[0].widget == ok, "the commands keep their widget")
+    placed := widgets(s)
+    test.equal_u64(each, u64(lenof placed), 1)
+    test.equal_u64(each, u64(placed[0].order), 0)
+    test.check(each, s.requests.wake == never, "a frame that needs no time asks for no wake")
+    view := shown(s)
+    test.equal_u64(each, view.frame, 1)
+    test.equal_u64(each, u64(view.count), 1)
+    test.equal_bytes(each, name_of(view, 0), "OK")
+    --  The next frame resets the frame arena: no command, no widget.
+    start(s, no_events, instant(2000))
+    test.equal_u64(each, s.number, 2)
+    test.equal_u64(each, u64(lenof commands(s)), 0)
+    test.equal_u64(each, u64(lenof widgets(s)), 0)
+    test.equal_u64(each, u64(lenof s.events), 0)
+    finish(s)
+end test_a_frame_without_a_loop
+
+test_state_is_admitted_and_kept: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    field := named("field")
+    start(s, no_events, instant(0))
+    (slot, kept) := keep(s, field)
+    test.check(each, kept, "the first frame that asks admits the record")
+    test.equal_u64(each, s.store[slot].data[0], 0)
+    s.store[slot].data[0] = 5
+    finish(s)
+    start(s, no_events, instant(0))
+    again := keep(s, field)
+    test.check(each, again.kept and again.slot == slot, "the record is found again")
+    test.equal_u64(each, s.store[again.slot].data[0], 5)
+    finish(s)
+    test.equal_u64(each, u64(s.report.retired), 0)
+end test_state_is_admitted_and_kept
+
+test_a_full_store_refuses: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    first := named("first")
+    second := named("second")
+    third := named("third")
+    start(s, no_events, instant(0))
+    a := keep(s, first)
+    s.store[a.slot].data[0] = 11
+    b := keep(s, second)
+    s.store[b.slot].data[0] = 22
+    c := keep(s, third)
+    test.check(each, a.kept and b.kept, "two records fit")
+    test.check(each, not c.kept, "the third is refused")
+    test.equal_u64(each, u64(s.report.state_refused), 1)
+    --  A focusable widget is placed in the frame even when its record
+    --  is refused.
+    test.check(each, appear(s, third, ident.root(), true), "the widget is placed without its record")
+    test.equal_u64(each, u64(s.report.state_refused), 2)
+    found := find(s, third)
+    test.check(each, not found.found, "no record was made for it")
+    finish(s)
+    test.check(each, not clean(s.report), "the refusal is reported")
+    --  Nothing was evicted to make room.
+    test.equal_u64(each, s.store[a.slot].data[0], 11)
+    test.equal_u64(each, s.store[b.slot].data[0], 22)
+    test.check(each, s.store[a.slot].which == first, "the first record stands")
+    test.check(each, s.store[b.slot].which == second, "the second record stands")
+end test_a_full_store_refuses
+
+test_retirement_after_linger: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 1)
+    caret := named("caret")
+    start(s, no_events, instant(0))
+    held := keep(s, caret)
+    s.store[held.slot].data[1] = 7
+    finish(s)
+    --  Out for one frame: kept, since linger is one.
+    start(s, no_events, instant(0))
+    finish(s)
+    test.equal_u64(each, u64(s.report.retired), 0)
+    back := find(s, caret)
+    test.check(each, back.found, "a widget that flickers out for a frame keeps its record")
+    test.equal_u64(each, s.store[back.slot].data[1], 7)
+    --  Seen again, then out for two frames: released at the second.
+    start(s, no_events, instant(0))
+    _ = keep(s, caret)
+    finish(s)
+    start(s, no_events, instant(0))
+    finish(s)
+    test.check(each, has(s, caret), "kept through one absent frame")
+    start(s, no_events, instant(0))
+    finish(s)
+    test.equal_u64(each, u64(s.report.retired), 1)
+    test.check(each, not has(s, caret), "released after two absent frames")
+    --  Its slot is free again, and a new record starts from zero.
+    start(s, no_events, instant(0))
+    fresh := keep(s, caret)
+    test.check(each, fresh.kept, "the record is admitted again")
+    test.equal_u64(each, s.store[fresh.slot].data[1], 0)
+    finish(s)
+end test_retirement_after_linger
+
+test_retirement_with_no_linger: (inout each: test.case) -> none =
+    mut store: [1]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    gone := named("gone")
+    other := named("other")
+    start(s, no_events, instant(0))
+    _ = keep(s, gone)
+    finish(s)
+    --  The store is full until the first frame without it finishes.
+    start(s, no_events, instant(0))
+    test.check(each, not keeps(s, other), "the store is still full during that frame")
+    finish(s)
+    test.equal_u64(each, u64(s.report.retired), 1)
+    start(s, no_events, instant(0))
+    test.check(each, keeps(s, other), "the slot is free in the next frame")
+    finish(s)
+end test_retirement_with_no_linger
+
+test_focusable_widgets_keep_parent_and_order: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 1)
+    form := named("form")
+    name := ident.child(form, "name")
+    label := ident.child(form, "label")
+    send := ident.child(form, "send")
+    start(s, no_events, instant(0))
+    test.check(each, appear(s, form, ident.root(), false), "the form is placed")
+    test.check(each, appear(s, name, form, true), "the field is placed")
+    test.check(each, appear(s, label, form, false), "the label is placed")
+    test.check(each, appear(s, send, form, true), "the button is placed")
+    finish(s)
+    test.check(each, not has(s, form), "a widget that is not focusable and keeps nothing has no record")
+    test.check(each, not has(s, label), "nor has the label")
+    at := find(s, send)
+    test.check(each, at.found, "the button has a record")
+    test.check(each, s.store[at.slot].parent == form, "its parent is kept")
+    test.equal_u64(each, u64(s.store[at.slot].order), 1)
+    test.check(each, s.store[at.slot].focusable, "it is focusable")
+    --  The field disappears: its record still says where it stood,
+    --  and the button moves up.
+    start(s, no_events, instant(0))
+    _ = appear(s, form, ident.root(), false)
+    _ = appear(s, send, form, true)
+    finish(s)
+    was := find(s, name)
+    test.check(each, was.found, "the vanished field's record is kept through linger")
+    test.check(each, s.store[was.slot].parent == form, "its parent is still known")
+    test.equal_u64(each, u64(s.store[was.slot].order), 0)
+    test.equal_u64(each, s.store[was.slot].seen, 1)
+    now := find(s, send)
+    test.equal_u64(each, u64(s.store[now.slot].order), 0)
+    test.equal_u64(each, s.store[now.slot].seen, 2)
+end test_focusable_widgets_keep_parent_and_order
+
+test_duplicate_and_absent_ids_are_refused: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    twin := named("twin")
+    start(s, no_events, instant(0))
+    test.check(each, appear(s, twin, ident.root(), true), "the first is placed")
+    test.check(each, not appear(s, twin, ident.root(), true), "the second with that id is refused")
+    test.check(each, not appear(s, ident.absent(), ident.root(), false), "the absent id is refused")
+    test.check(each, not keeps(s, ident.absent()), "the absent id keeps nothing")
+    finish(s)
+    test.equal_u64(each, u64(s.report.duplicates), 1)
+    test.equal_u64(each, u64(s.report.absent_ids), 1)
+    test.equal_u64(each, u64(lenof widgets(s)), 1)
+    test.equal_u64(each, u64(s.focusable_count), 1)
+end test_duplicate_and_absent_ids_are_refused
+
+test_full_lists_refuse: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [2]node = zeroed
+    mut text_a: [4]u8 = zeroed
+    mut nodes_b: [2]node = zeroed
+    mut text_b: [4]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    one := named("one")
+    two := named("two")
+    three := named("three")
+    start(s, no_events, instant(0))
+    test.check(each, appear(s, one, ident.root(), false), "one fits")
+    test.check(each, appear(s, two, ident.root(), false), "two fit")
+    test.check(each, not appear(s, three, ident.root(), false), "the third widget is refused")
+    test.check(each, draw(s, (widget: one, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "one command fits")
+    test.check(each, not draw(s, (widget: two, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "the second is refused")
+    test.check(each, describe(s, one, ident.root(), role_label, states(0), box(0, 0, 1, 1), "Name"), "a name of four bytes fits")
+    test.check(each, describe(s, two, ident.root(), role_label, states(0), box(0, 0, 1, 1), "X"), "a node whose name does not fit is kept")
+    test.check(each, not describe(s, three, ident.root(), role_label, states(0), box(0, 0, 1, 1), ""), "the third node is refused")
+    finish(s)
+    test.equal_u64(each, u64(s.report.widgets_refused), 1)
+    test.equal_u64(each, u64(s.report.commands_refused), 1)
+    test.equal_u64(each, u64(s.report.nodes_refused), 1)
+    test.equal_u64(each, u64(s.report.names_cut), 1)
+    test.equal_u64(each, u64(lenof commands(s)), 1)
+    view := shown(s)
+    test.equal_u64(each, u64(view.count), 2)
+    test.equal_bytes(each, name_of(view, 0), "Name")
+    test.check(each, view.nodes[1].name_cut, "the second node's name is marked cut")
+    test.equal_u64(each, u64(lenof name_of(view, 1)), 0)
+end test_full_lists_refuse
+
+test_the_snapshot_survives_the_arena: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [4]command = zeroed
+    mut nodes_a: [2]node = zeroed
+    mut text_a: [16]u8 = zeroed
+    mut nodes_b: [2]node = zeroed
+    mut text_b: [16]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    ok := named("ok")
+    other := named("other")
+    view := shown(s)
+    test.equal_u64(each, view.frame, 0)
+    test.equal_u64(each, u64(view.count), 0)
+    start(s, no_events, instant(0))
+    _ = appear(s, ok, ident.root(), true)
+    _ = describe(s, ok, ident.root(), role_button, state_focused, box(1, 2, 30, 10), "Send")
+    finish(s)
+    --  The next frame resets the arena and builds another snapshot; the
+    --  shown one is still the first frame's, whole.
+    start(s, no_events, instant(0))
+    _ = appear(s, other, ident.root(), false)
+    _ = draw(s, (widget: other, kind: fill(area: box(0, 0, 8, 8), colour: token(1))))
+    _ = describe(s, other, ident.root(), role_label, states(0), box(0, 0, 8, 8), "Replaced")
+    _ = describe(s, other, ident.root(), role_label, states(0), box(0, 0, 8, 8), "Twice")
+    during := shown(s)
+    test.equal_u64(each, during.frame, 1)
+    test.equal_u64(each, u64(during.count), 1)
+    test.check(each, during.nodes[0].which == ok, "the node is the first frame's")
+    test.check(each, during.nodes[0].role == role_button, "its role is kept")
+    test.check(each, during.nodes[0].states == state_focused, "its states are kept")
+    test.equal_u64(each, u64(during.nodes[0].area.width), 30)
+    test.equal_bytes(each, name_of(during, 0), "Send")
+    finish(s)
+    after := shown(s)
+    test.equal_u64(each, after.frame, 2)
+    test.equal_u64(each, u64(after.count), 2)
+    test.equal_bytes(each, name_of(after, 0), "Replaced")
+    test.equal_bytes(each, name_of(after, 1), "Twice")
+    --  A third frame writes into the first frame's storage, not into
+    --  what is shown.
+    start(s, no_events, instant(0))
+    _ = describe(s, ok, ident.root(), role_button, states(0), box(0, 0, 1, 1), "Gone")
+    still := shown(s)
+    test.equal_bytes(each, name_of(still, 0), "Replaced")
+    finish(s)
+end test_the_snapshot_survives_the_arena
+
+test_time_and_wake: (inout each: test.case) -> none =
+    mut store: [1]entry = zeroed
+    mut roster: [1]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    start(s, no_events, instant(5000))
+    test.check(each, s.now == instant(5000), "the frame takes its time")
+    wake_at(s, instant(9000))
+    wake_at(s, instant(7000))
+    wake_at(s, instant(8000))
+    finish(s)
+    test.check(each, s.requests.wake == instant(7000), "the earliest wake stands")
+    start(s, no_events, instant(4000))
+    test.check(each, s.report.time_back, "a time earlier than the last frame's is reported")
+    test.check(each, s.now == instant(5000), "and the last frame's time is kept")
+    test.check(each, s.requests.wake == never, "the requests are reset")
+    finish(s)
+    test.check(each, not clean(s.report), "time going back is not clean")
+    start(s, no_events, instant(5000))
+    test.check(each, not s.report.time_back, "the same time again is not going back")
+    finish(s)
+    test.check(each, s.requests.wake == never, "an idle frame asks for no wake")
+end test_time_and_wake
+
+test_requests_first_stands: (inout each: test.case) -> none =
+    mut store: [1]entry = zeroed
+    mut roster: [1]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    field := named("field")
+    other := named("other")
+    start(s, no_events, instant(0))
+    test.check(each, compose(s, field, box(10, 2, 1, 9)), "the first composition request stands")
+    test.check(each, not compose(s, other, box(0, 0, 1, 9)), "a second is refused")
+    test.check(each, focus(s, other), "the first focus request stands")
+    test.check(each, not focus(s, field), "a second is refused")
+    test.check(each, not focus(s, ident.absent()), "the absent id is no request")
+    finish(s)
+    test.check(each, s.requests.compose == field, "composition goes to the field")
+    test.equal_u64(each, u64(s.requests.caret.x), 10)
+    test.check(each, s.requests.focus == other, "focus goes to the first asked")
+    test.equal_u64(each, u64(s.report.requests_refused), 2)
+    start(s, no_events, instant(0))
+    finish(s)
+    test.check(each, s.requests.compose == ident.absent(), "a frame that asks nothing asks no composition")
+    test.check(each, s.requests.focus == ident.absent(), "nor focus")
+end test_requests_first_stands
+
+test_nothing_outside_a_frame: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [2]command = zeroed
+    mut nodes_a: [2]node = zeroed
+    mut text_a: [4]u8 = zeroed
+    mut nodes_b: [2]node = zeroed
+    mut text_b: [4]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    ok := named("ok")
+    test.check(each, not appear(s, ok, ident.root(), true), "no widget before the first frame")
+    test.check(each, not keeps(s, ok), "no record before the first frame")
+    test.check(each, not draw(s, (widget: ok, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "no command")
+    test.check(each, not describe(s, ok, ident.root(), role_button, states(0), box(0, 0, 1, 1), "OK"), "no node")
+    test.check(each, not focus(s, ok), "no request")
+    wake_at(s, instant(1))
+    test.check(each, s.requests.wake == never, "no wake")
+    finish(s)
+    test.equal_u64(each, s.number, 0)
+    --  A frame started while one is open finishes that one first.
+    start(s, no_events, instant(0))
+    _ = describe(s, ok, ident.root(), role_button, states(0), box(0, 0, 1, 1), "OK")
+    start(s, no_events, instant(0))
+    view := shown(s)
+    test.equal_u64(each, view.frame, 1)
+    test.equal_bytes(each, name_of(view, 0), "OK")
+    finish(s)
+end test_nothing_outside_a_frame

@@ -47,3 +47,129 @@ key is compared byte by byte, with no folding of case or of Unicode
 forms, and an index is not the same child as its digits written as a
 key. Pinned by `test_same_inputs_same_id` and
 `test_different_inputs_differ`.
+
+## The frame
+
+[0100] The library owns no loop (D-13). A session, made by `frame.over`
+over storage the caller supplies, runs one frame at a time:
+`frame.start` opens a frame with the input events that came and the
+frame's time, the application declares its widgets, their drawing
+commands and their accessibility nodes and asks for what it needs, and
+`frame.finish` closes the frame. Frames are numbered from 1; the session
+holds the number of the last one started. Between `finish` and the next
+`start` no frame is open, and every call that would add to a frame is
+refused there: it adds nothing, and one that answers returns false. A
+`start` while a frame is open finishes that frame first. Pinned by
+`test_a_frame_without_a_loop` and `test_nothing_outside_a_frame` in
+`frame/frame_test.ldn`, which drive a session with no loop at all.
+
+[0110] Every list the session writes is storage the caller supplied,
+bounded by its length, and nothing is grown, allocated or evicted behind
+the caller's back (D-96). The storage is: the persistent store, a list of
+records keyed by id; the frame arena, two lists that hold one frame, its
+widgets and its drawing commands; and two accessibility snapshots, each a
+list of nodes and a list of bytes for their names. Each refusal is
+counted in the frame's report, which `start` clears, and
+`frame.clean` is true of a report with nothing refused and a time that
+did not go back. Pinned by `test_a_full_store_refuses`,
+`test_full_lists_refuse` and `test_time_and_wake`.
+
+[0120] The frame arena is reset when a frame starts, and what it holds
+is readable from then until the next frame starts: `frame.widgets` gives
+the frame's widgets and `frame.commands` its drawing commands, each in
+the order they were added. The events passed to `start` are the
+caller's; the session keeps a view of them for the frame and copies
+nothing, so they have no bound of the library's. Pinned by
+`test_a_frame_without_a_loop`.
+
+[0130] `frame.appear(which, parent, focusable)` declares a widget in the
+frame. It is refused, and counted, for the absent id (`absent_ids`), for
+an id already declared in the frame (`duplicates`; the first stands and
+the two are never merged) and when the frame's widget list is full
+(`widgets_refused`). A focusable widget that is placed takes the next
+position among the frame's focusable widgets, counting from zero; a
+widget that is not focusable has the position `frame.no_order`. Pinned by
+`test_duplicate_and_absent_ids_are_refused` and `test_full_lists_refuse`.
+
+[0140] A drawing command, added by `frame.draw`, names the widget that
+drew it and is a filled or an outlined rectangle in a theme colour given
+by its number. A command that does not fit in the list is refused and
+counted (`commands_refused`), and the commands before it stand. Pinned by
+`test_full_lists_refuse`.
+
+## The persistent store
+
+[0150] The store holds at most one record per id. A record holds the
+id, the parent and position the widget had in the last frame it was
+declared in, whether it was focusable then, the number of the last frame
+it was seen in, and four words of 64 bits that are the widget's own,
+zero when the record is made. `frame.over` clears every record, and a
+record whose id is absent is free. `frame.find` gives the slot of an
+id's record. Pinned by `test_state_is_admitted_and_kept`.
+
+[0160] Admission. `frame.keep(which)` gives the record of `which`, made
+in a free slot the first time it is asked for, and marks it seen in this
+frame. Declaring a focusable widget admits its record in the same way,
+so that its parent and position are kept; declaring any widget that has
+a record updates them. A widget with no record and no need of one has
+none. Pinned by `test_state_is_admitted_and_kept` and
+`test_focusable_widgets_keep_parent_and_order`.
+
+[0170] Refusal. When no slot is free, the record is refused and counted
+(`state_refused`), `keep` says it kept nothing, and the widget works
+without kept state; a focusable widget is still declared and takes its
+position, but nothing is kept of where it stood. No other record is
+released or overwritten to make room. Pinned by
+`test_a_full_store_refuses`.
+
+[0180] Retirement. When a frame finishes, each record not seen for more
+than the session's `linger` frames is released, its slot free from the
+next frame on, and counted in `retired`, which is no refusal: with
+`linger` 0 a record is released at the end of the first frame that does
+not see it, and with `linger` 1 a widget that is out for one frame keeps
+its record (D-98). A record admitted again after its release starts from
+zero. Until it is released, the record of a widget that disappeared
+still says its parent and position in the last frame it was seen in.
+Pinned by `test_retirement_after_linger`,
+`test_retirement_with_no_linger` and
+`test_focusable_widgets_keep_parent_and_order`.
+
+## Time and requests
+
+[0190] A frame's time is an instant, microseconds on the caller's
+monotonic clock from an origin the caller chooses. A time earlier than
+the last frame's is not taken: the frame keeps the last frame's time and
+the report says `time_back` (D-99). Pinned by `test_time_and_wake`.
+
+[0200] What a frame asks of the caller is its requests, reset when a
+frame starts and readable until the next starts. `wake` is the earliest
+instant any `frame.wake_at` of the frame named, at which the frame would
+look different without new input; it is `frame.never`, no wake, when
+nothing asked for time, so an idle program can sleep until input comes.
+An instant at or before the frame's time asks for a frame at once.
+Pinned by `test_time_and_wake`.
+
+[0210] `compose` names the widget whose text the input method composes,
+with its caret's rectangle, and `focus` the widget asked to take focus;
+each is absent when nothing asked. The first request of a kind in a
+frame stands, and a later one is refused and counted
+(`requests_refused`) (D-99). Pinned by `test_requests_first_stands`.
+
+## The accessibility snapshot
+
+[0220] `frame.describe` adds a node for a widget to the snapshot being
+built: its id, its parent's id, its role, its states, its rectangle and
+its name, whose bytes are copied into the snapshot's own text. A node
+that does not fit is refused and counted (`nodes_refused`). A name that
+does not fit in what is left of the text is left out whole, never cut
+part way: the node is kept with an empty name, `name_cut` set, and
+counted (`names_cut`). Pinned by `test_full_lists_refuse`.
+
+[0230] When a frame finishes, the snapshot it built becomes the shown
+one, which `frame.shown` gives, and the shown one's storage is used to
+build the next frame's (D-97). The shown snapshot is apart from the frame
+arena and from the snapshot being built, so it holds the last finished
+frame's nodes and names, whole, from that frame's `finish` until the
+next frame's, while the next frame resets the arena and builds its own;
+before the first frame finishes it is empty and its frame number is
+zero. Pinned by `test_the_snapshot_survives_the_arena`.

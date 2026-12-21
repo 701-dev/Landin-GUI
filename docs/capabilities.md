@@ -23,7 +23,26 @@ becomes a history.
   gives the id that means no widget (`SPEC.md` [0010] to [0050]). Shown
   by `refine test`, module `ident`, six cases.
 
+## The frame
+
+- A session over storage the caller supplies runs one frame at a time,
+  driven from the caller's code with no loop of the library's: `start`
+  with the events and the time, `appear`, `draw`, `describe` and the
+  requests, then `finish` (`SPEC.md` [0100] to [0140]).
+- A persistent store keyed by id admits a widget's record when first
+  asked, refuses when full without evicting, keeps each focusable
+  widget's parent and position, and retires records after a chosen
+  number of absent frames ([0150] to [0180]).
+- Each frame gives its drawing commands (filled and outlined rectangles
+  in a theme colour's number), a wake time, a composition and a focus
+  request, and a report counting every refusal ([0190] to [0210]).
+- An accessibility snapshot of roles, states, rectangles and names is
+  shown from one frame's finish to the next's, apart from the frame's
+  storage ([0220], [0230]).
+- Shown by `refine test`, module `frame`, twelve cases.
+
 ## What does not exist yet
 
-No window, no events, no layout, no drawing, no text, no accessibility
-and no widget. [The roadmap](../ROADMAP.md) holds that work.
+No window, no layout, no text, no focus movement, no theme and no
+widget: the frame's lists exist, but nothing yet draws into them or
+describes itself in them. [The roadmap](../ROADMAP.md) holds that work.

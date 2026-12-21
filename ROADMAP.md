@@ -286,7 +286,7 @@ and decides what it takes in its own decision.
 
 ### R3.10 — Frame step, bounded state store and output lists
 
-Status: active
+Status: complete
 Depends on: R2.10, R2.20
 
 Specify in `SPEC.md` and implement the frame's lifecycle. The caller
@@ -302,6 +302,15 @@ an output" and "Accessibility within a budget" bear on it.
 Exit evidence: `SPEC.md` rules and the tests that pin the lifecycle,
 refusal when storage is exhausted, retirement and the snapshot's
 survival, passing under `scripts/refine test`.
+
+Done: module `frame`: a session over caller storage, a store keyed by
+id that admits, refuses when full without evicting and retires after
+`linger` absent frames, keeping each focusable widget's parent and
+position; a frame arena of widgets and drawing commands; requests for a
+wake time, composition and focus; a report of every refusal; and a
+double-buffered accessibility snapshot. `SPEC.md` [0100] to [0230],
+D-96 to D-99, D-13 now pinned; `frame/frame_test.ldn`, twelve cases.
+SR-94 holds change notifications, announcements and stale actions.
 
 ### R3.20 — Focus, keyboard and panel-encoder routing
 

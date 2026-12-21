@@ -1,0 +1,464 @@
+--  The frame's lifecycle.  The library owns no loop (D-13): the caller
+--  starts a frame with the events that came and the time, the
+--  application declares its widgets, their drawing and their
+--  accessibility nodes, and finishing the frame publishes what it asks
+--  for.  Every list is bounded by storage the caller supplies; what does
+--  not fit is refused and counted in the frame's report, and nothing is
+--  evicted to make room (SPEC.md, "The frame").
+import dev701/gui/ident
+
+--- A time on the caller's monotonic clock, in microseconds from an
+--- origin the caller chooses.  Ordered with `<` and the rest.
+public instant: type = distinct u64
+
+--- The instant after every other: as a wake request, no wake at all.
+public never: instant = instant(0xffffffffffffffff)
+
+--- A rectangle in the target's pixels, from its top left corner.
+public rect: type = struct
+    x: i32
+    y: i32
+    width: i32
+    height: i32
+end rect
+
+--- A colour of the theme, by its number in the theme's table.
+public token: type = distinct u16
+
+--- One drawing command, attributed to the widget that drew it.
+public command: type = struct
+    widget: ident.id
+    kind: variant
+        fill: (area: rect, colour: token) |
+        outline: (area: rect, colour: token)
+    end kind
+end command
+
+--- One input event, as the platform or a test gives it.
+public event: type = struct
+    kind: variant
+        key: (code: u32, pressed: bool) |
+        pointer: (x: i32, y: i32, pressed: bool)
+    end kind
+end event
+
+--- What a widget is, for assistive technology.  Zero is no role.
+public role: type = distinct u8
+
+public role_group: role = role(1)
+public role_label: role = role(2)
+public role_button: role = role(3)
+public role_checkbox: role = role(4)
+public role_text_field: role = role(5)
+
+--- A widget's states for assistive technology, a set of flags.
+public states: type = distinct u32
+
+public state_focusable: states = states(1)
+public state_focused: states = states(2)
+public state_disabled: states = states(4)
+public state_checked: states = states(8)
+
+--- No position among the focusable widgets.
+public no_order: u32 = 0xffffffff
+
+--- One record of the persistent store, kept between frames by id.  A
+--- record whose `which` is absent is free.  `parent` and `order` are
+--- where the widget stood in the frame it was last seen in: its
+--- parent's id, and its position among that frame's focusable widgets
+--- counting from zero, or `no_order`.  `data` is the widget's own.
+public entry: type = struct
+    which: ident.id
+    parent: ident.id
+    order: u32
+    focusable: bool
+    seen: u64
+    data: [4]u64
+end entry
+
+--- One widget of the frame, as the frame arena records it.
+public widget: type = struct
+    which: ident.id
+    parent: ident.id
+    order: u32
+end widget
+
+--- One node of an accessibility snapshot.  Its name is the bytes
+--- `name_at` to `name_at + name_length` of the snapshot's text;
+--- `name_cut` says the name did not fit and was left out.
+public node: type = struct
+    which: ident.id
+    parent: ident.id
+    role: role
+    states: states
+    area: rect
+    name_at: usize
+    name_length: usize
+    name_cut: bool
+end node
+
+--- An accessibility snapshot: the nodes of one frame, in the order they
+--- were described, and the text their names are kept in.  `frame` is
+--- the number of the frame it describes, zero before the first.
+public snapshot: type = struct
+    nodes: []mut node
+    text: []mut u8
+    count: usize
+    text_used: usize
+    frame: u64
+end snapshot
+
+--- What the frame asks of the caller.  `wake` is the earliest instant
+--- at which the frame would look different without new input, `never`
+--- when no time is needed.  `compose` is the widget whose text the
+--- input method composes, with `caret` its caret's rectangle, or absent.
+--- `focus` is the widget asked to take focus, or absent.
+public requests: type = struct
+    wake: instant
+    compose: ident.id
+    caret: rect
+    focus: ident.id
+end requests
+
+--- What the frame refused or noticed, each counted.  A frame with
+--- nothing refused has every count zero and `time_back` false; `retired`
+--- counts records released and is no refusal.
+public report: type = struct
+    widgets_refused: u32
+    duplicates: u32
+    absent_ids: u32
+    state_refused: u32
+    commands_refused: u32
+    nodes_refused: u32
+    names_cut: u32
+    requests_refused: u32
+    time_back: bool
+    retired: u32
+end report
+
+--- The frame's state across frames, over the caller's storage.  `over`
+--- makes it; `start` and `finish` bracket each frame.
+public session: type = struct
+    store: []mut entry
+    widgets: []mut widget
+    commands: []mut command
+    shown: snapshot
+    building: snapshot
+    events: []event
+    linger: u64
+    number: u64
+    now: instant
+    open: bool
+    widget_count: usize
+    focusable_count: u32
+    command_count: usize
+    requests: requests
+    report: report
+end session
+
+--- A session over the caller's storage: the persistent store, the
+--- frame arena's two lists (the frame's widgets and its drawing
+--- commands), and two snapshots' nodes and text, one shown while the
+--- other is built.  A record of the store not seen for more than
+--- `linger` frames is released.  The store is cleared; no frame is open.
+public over: (store: []mut entry, widgets: []mut widget,
+              commands: []mut command, shown_nodes: []mut node,
+              shown_text: []mut u8, building_nodes: []mut node,
+              building_text: []mut u8, linger: u64)
+             -> (s: session from store, widgets, commands, shown_nodes,
+                 shown_text, building_nodes, building_text) =
+    for each in store do
+        each = (which: ident.absent(), parent: ident.absent(),
+                order: no_order, focusable: false, seen: 0, data: zeroed)
+    end for
+    s = (store: store, widgets: widgets, commands: commands,
+         shown: (nodes: shown_nodes, text: shown_text, count: 0,
+                 text_used: 0, frame: 0),
+         building: (nodes: building_nodes, text: building_text, count: 0,
+                    text_used: 0, frame: 0),
+         events: [], linger: linger, number: 0, now: instant(0),
+         open: false, widget_count: 0, focusable_count: 0,
+         command_count: 0, requests: quiet(), report: zeroed)
+end over
+
+quiet: () -> (asked: requests) =
+    asked = (wake: never, compose: ident.absent(),
+             caret: (x: 0, y: 0, width: 0, height: 0),
+             focus: ident.absent())
+end quiet
+
+--- Open the next frame with its events and the time.  The frame arena,
+--- the requests, the report and the snapshot being built are reset; the
+--- store and the shown snapshot are not.  A time earlier than the last
+--- frame's is taken as the last frame's, and `time_back` says so.  An
+--- open frame is finished first.
+public start: (inout s: session, escaping into s events: []event,
+               now: instant) -> none =
+    if s.open then
+        finish(s)
+    end if
+    s.report = zeroed
+    if now < s.now then
+        s.report.time_back = true
+    else
+        s.now = now
+    end if
+    s.number = s.number + 1
+    s.events = events
+    s.open = true
+    s.widget_count = 0
+    s.focusable_count = 0
+    s.command_count = 0
+    s.requests = quiet()
+    s.building.count = 0
+    s.building.text_used = 0
+    s.building.frame = s.number
+end start
+
+--- Declare that the widget `which`, a child of `parent`, is in this
+--- frame.  A focusable widget takes the next position among the
+--- frame's focusable widgets, and its parent and position are kept in
+--- the store.  Refused, and false, outside a frame, for the absent id,
+--- for an id already declared in this frame, and when the frame's list
+--- of widgets is full.
+public appear: (inout s: session, which: ident.id, parent: ident.id,
+                focusable: bool) -> (placed: bool) =
+    placed = false
+    if not s.open then
+        return
+    end if
+    if which == ident.absent() then
+        s.report.absent_ids = s.report.absent_ids + 1
+        return
+    end if
+    for index in usize(0)..<s.widget_count do
+        if s.widgets[index].which == which then
+            s.report.duplicates = s.report.duplicates + 1
+            return
+        end if
+    end for
+    if s.widget_count >= lenof s.widgets then
+        s.report.widgets_refused = s.report.widgets_refused + 1
+        return
+    end if
+    mut order := no_order
+    if focusable then
+        order = s.focusable_count
+        s.focusable_count = s.focusable_count + 1
+    end if
+    s.widgets[s.widget_count] = (which: which, parent: parent, order: order)
+    s.widget_count = s.widget_count + 1
+    placed = true
+    held := if focusable then admit(s, which) else locate(s, which) end if
+    slot := held.slot
+    if held.kept then
+        s.store[slot].parent = parent
+        s.store[slot].order = order
+        s.store[slot].focusable = focusable
+        s.store[slot].seen = s.number
+    end if
+end appear
+
+--- The store's record for `which`, made the first time it is asked for
+--- and kept while the widget appears.  `kept` is false, and the widget
+--- works without kept state, outside a frame, for the absent id, and
+--- when the store is full; nothing else's record is released for it.
+public keep: (inout s: session, which: ident.id) -> (slot: usize, kept: bool) =
+    slot = 0
+    kept = false
+    if not s.open or which == ident.absent() then
+        return
+    end if
+    held := admit(s, which)
+    slot = held.slot
+    kept = held.kept
+    if kept then
+        s.store[slot].seen = s.number
+    end if
+end keep
+
+admit: (inout s: session, which: ident.id) -> (slot: usize, kept: bool) =
+    held := locate(s, which)
+    slot = held.slot
+    kept = held.kept
+    if kept then
+        return
+    end if
+    for each, index in s.store do
+        if each.which == ident.absent() then
+            each = (which: which, parent: ident.absent(), order: no_order,
+                    focusable: false, seen: s.number, data: zeroed)
+            slot = index
+            kept = true
+            return
+        end if
+    end for
+    s.report.state_refused = s.report.state_refused + 1
+end admit
+
+--- The slot of the store's record for `which`, if it has one.
+public find: (s: session, which: ident.id) -> (slot: usize, found: bool) =
+    held := locate(s, which)
+    slot = held.slot
+    found = held.kept
+end find
+
+locate: (s: session, which: ident.id) -> (slot: usize, kept: bool) =
+    slot = 0
+    kept = false
+    if which == ident.absent() then
+        return
+    end if
+    for each, index in s.store do
+        if each.which == which then
+            slot = index
+            kept = true
+            return
+        end if
+    end for
+end locate
+
+--- Append a drawing command.  Refused, and false, outside a frame and
+--- when the list is full.
+public draw: (inout s: session, item: command) -> (drawn: bool) =
+    drawn = false
+    if not s.open then
+        return
+    end if
+    if s.command_count >= lenof s.commands then
+        s.report.commands_refused = s.report.commands_refused + 1
+        return
+    end if
+    s.commands[s.command_count] = item
+    s.command_count = s.command_count + 1
+    drawn = true
+end draw
+
+--- The drawing commands of the frame, in the order they were drawn.
+--- They are the frame arena's: valid until the next frame starts.
+public commands: (s: session) -> (list: []mut command from s) =
+    list = s.commands[0..<s.command_count]
+end commands
+
+--- The widgets the frame declared, in order.  The frame arena's, as
+--- `commands` is.
+public widgets: (s: session) -> (list: []mut widget from s) =
+    list = s.widgets[0..<s.widget_count]
+end widgets
+
+--- Add a node to the snapshot being built, its name copied into the
+--- snapshot's text.  Refused, and false, outside a frame and when the
+--- snapshot's nodes are full.  A name that does not fit in what is left
+--- of the text is left out whole: the node is kept with an empty name
+--- and `name_cut` set.
+public describe: (inout s: session, which: ident.id, parent: ident.id,
+                  kind: role, flags: states, area: rect, name: []u8)
+                 -> (described: bool) =
+    described = false
+    if not s.open then
+        return
+    end if
+    if s.building.count >= lenof s.building.nodes then
+        s.report.nodes_refused = s.report.nodes_refused + 1
+        return
+    end if
+    at := s.building.text_used
+    mut length := lenof name
+    cut := length > lenof s.building.text - at
+    if cut then
+        length = 0
+        s.report.names_cut = s.report.names_cut + 1
+    end if
+    for index in usize(0)..<length do
+        s.building.text[at + index] = name[index]
+    end for
+    s.building.text_used = at + length
+    s.building.nodes[s.building.count] = (which: which, parent: parent,
+                                          role: kind, states: flags, area: area, name_at: at,
+                                          name_length: length, name_cut: cut)
+    s.building.count = s.building.count + 1
+    described = true
+end describe
+
+--- Ask to be woken at `at`; the earliest of a frame's requests stands.
+--- An instant at or before the frame's time asks for a frame at once.
+public wake_at: (inout s: session, at: instant) -> none =
+    if s.open and at < s.requests.wake then
+        s.requests.wake = at
+    end if
+end wake_at
+
+--- Ask the input method to compose text into `which`, its caret at
+--- `caret`.  The first request of a frame stands; a later one is
+--- refused, and false.
+public compose: (inout s: session, which: ident.id, caret: rect) -> (asked: bool) =
+    asked = false
+    if not s.open or which == ident.absent() then
+        return
+    end if
+    if s.requests.compose <> ident.absent() then
+        s.report.requests_refused = s.report.requests_refused + 1
+        return
+    end if
+    s.requests.compose = which
+    s.requests.caret = caret
+    asked = true
+end compose
+
+--- Ask that `which` take focus.  The first request of a frame stands; a
+--- later one is refused, and false.
+public focus: (inout s: session, which: ident.id) -> (asked: bool) =
+    asked = false
+    if not s.open or which == ident.absent() then
+        return
+    end if
+    if s.requests.focus <> ident.absent() then
+        s.report.requests_refused = s.report.requests_refused + 1
+        return
+    end if
+    s.requests.focus = which
+    asked = true
+end focus
+
+--- Close the frame: release each record of the store not seen for more
+--- than `linger` frames, and show the snapshot that was built.  The
+--- drawing commands, requests and report stay readable until the next
+--- frame starts.  Outside a frame it does nothing.
+public finish: (inout s: session) -> none =
+    if not s.open then
+        return
+    end if
+    for each in s.store do
+        if each.which <> ident.absent() and s.number - each.seen > s.linger then
+            each = (which: ident.absent(), parent: ident.absent(),
+                    order: no_order, focusable: false, seen: 0, data: zeroed)
+            s.report.retired = s.report.retired + 1
+        end if
+    end for
+    spare := s.shown
+    s.shown = s.building
+    s.building = spare
+    s.open = false
+end finish
+
+--- The snapshot shown: the last finished frame's.  It is kept apart
+--- from the frame arena and from the snapshot being built, so it can be
+--- read at any time until the next frame finishes.
+public shown: (s: session) -> (view: snapshot from s) =
+    view = s.shown
+end shown
+
+--- The name of a snapshot's node, by its position.
+public name_of: (view: snapshot, index: usize) -> (name: []mut u8 from view) =
+    item := view.nodes[index]
+    name = view.text[item.name_at..<item.name_at + item.name_length]
+end name_of
+
+--- Whether the frame refused nothing and its time did not go back.
+public clean: (seen: report) -> (yes: bool) =
+    yes = seen.widgets_refused == 0 and seen.duplicates == 0 and
+          seen.absent_ids == 0 and seen.state_refused == 0 and
+          seen.commands_refused == 0 and seen.nodes_refused == 0 and
+          seen.names_cut == 0 and seen.requests_refused == 0 and
+          not seen.time_back
+end clean

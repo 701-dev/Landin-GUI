@@ -22,3 +22,7 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-16](decisions/D-16.md) | The gate calls each tool through a wrapper that falls back to the pinned environment | yes |
 | [D-36](decisions/D-36.md) | In the browser the library draws on a canvas, with a parallel tree of elements and a real input element | yes |
 | [D-56](decisions/D-56.md) | On macOS the layer is written in Landin alone, through the Objective-C runtime, with no shim in C or Objective-C | yes |
+| [D-96](decisions/D-96.md) | The frame's storage is typed lists the caller supplies, and a full list refuses | yes |
+| [D-97](decisions/D-97.md) | The accessibility snapshot is built in a second buffer and shown when the frame finishes | yes |
+| [D-98](decisions/D-98.md) | A record of the store is retired after a number of absent frames the caller chooses | yes |
+| [D-99](decisions/D-99.md) | A frame's time never goes back, the earliest wake stands, and the first request of a kind stands | yes |
