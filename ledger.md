@@ -6,7 +6,7 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Agents
 
-- `r2-10-unlocked-and-answers` (`--work`): `mac:2dd99d70-9632-4e76-bcf6-2b135ba9c213` on `mac` (`/Users/jan/src/Landin-GUI`, `claude/claude-opus-5-5` medium `bypassPermissions`) — clearing `aq-1`/`aq-2` on `mac`, recording Q-52 and Q-53 answers, and running `spikes/macos/check.sh` unlocked.
+- `add-phase-r3` (`--work`): `7abda8da-1c21-4942-b144-c6715c233458` on `epycmicro` (`/home/jan/src/Landin-GUI-add-phase-r3`, `claude/claude-opus-5-5` medium `bypassPermissions`) — adding Phase R3 (R3.10–R3.40 + R3 gate) to `ROADMAP.md`.
 
 ## Order
 
