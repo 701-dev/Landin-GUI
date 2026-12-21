@@ -1,0 +1,6 @@
+- 2026-12-21T18:46Z started from 57015f533bac in /home/jan/src/Landin-GUI-literature-design-input
+- 2026-12-21T18:47Z Verified against local files: WCAG 2.2 SC 1.4.10, 1.4.11, 2.3.1, 2.4.11-2.4.13, 2.5.2, 2.5.7, 2.5.8 wording; WCAG2ICT Group Note 11 Dec 2025 is informative; APG button/checkbox/radio/tooltip/alertdialog keyboard text and disabled focusability; Haiku HIG bookinfo date 9-1-2006. ISO and Apple PDFs not re-read (no pdftotext on host): their clauses marked unverified.
+- 2026-12-21T18:49Z Committed aec9ac6; check.py passed. item.py review says review not required for this change, so none launched.
+- 2026-12-21T18:50Z gate passed on aec9ac62870f, log /home/jan/src/Landin-GUI/.git/items/literature-design-input/runs/gate-aec9ac62870f-1.log
+- 2026-12-21T18:50Z promoted to main at aec9ac62870f via literature-design-input
+- 2026-12-21T18:50Z finished: worktree and branch removed

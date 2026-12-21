@@ -1,0 +1,44 @@
+{
+  "name": "literature-design-input",
+  "kind": "work",
+  "worktree": "/home/jan/src/Landin-GUI-literature-design-input",
+  "branch": "literature-design-input",
+  "base": "57015f533bac65b1300cb55d67092ef7431c8446",
+  "started": "2026-12-21T18:46Z",
+  "reserved": {
+    "decision": [
+      76,
+      85
+    ],
+    "row": [
+      74,
+      83
+    ],
+    "question": [
+      72,
+      81
+    ]
+  },
+  "gates": [
+    {
+      "commit": "aec9ac62870f944d1bbf5a5209ea4a4c63d98980",
+      "tree": "7cb8f0410dde15068ac55f03e774a43bc9173ad9",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/literature-design-input/runs/gate-aec9ac62870f-1.log",
+      "at": "2026-12-21T18:50Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "promoted": {
+    "commit": "aec9ac62870f944d1bbf5a5209ea4a4c63d98980",
+    "via": "literature-design-input",
+    "at": "2026-12-21T18:50Z"
+  }
+}
