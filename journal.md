@@ -1,0 +1,12 @@
+- 2026-12-21T18:58Z started from 981d95887df5 in /home/jan/src/Landin-GUI-r3-10
+- 2026-12-21T19:02Z Design: new module frame. The frame arena is typed bounded lists (widgets of the frame, drawing commands) the caller supplies as slices, not a byte arena; the store is a caller slice of entries keyed by id; the accessibility snapshot is double-buffered in caller storage (shown, building) and swapped at finish, so it survives the arena's reset. Refusals are counted in a per-frame report, never evictions.
+- 2026-12-21T19:05Z frame module and 12 tests pass (refine test frame). Landin friction: begin is a keyword; (a, b) = call is refused, only :=; a call's result cannot be selected from or indexed, bind first; a local named like a function shadows it with a confusing 'not a function' error.
+- 2026-12-21T19:09Z review by codex-gpt-6.3-astra: FAILED on 4a66303c1db5, findings /home/jan/src/Landin-GUI/.git/items/R3.10/reviews/1.md
+- 2026-12-21T19:09Z gate passed on 4a66303c1db5, log /home/jan/src/Landin-GUI/.git/items/R3.10/runs/gate-4a66303c1db5-1.log
+- 2026-12-21T19:09Z Review 1 (codex gpt-6.3-astra medium) failed 4a66303: positions overwritten during the frame lose the previous order; keep after appear loses the parent; absent ids in keep/compose/focus not counted; shadowing diagnostic friction unfiled. Fix: commit parent/order/focusable from the roster into the store at finish; count absent ids everywhere; file a usability row.
+- 2026-12-21T19:12Z review by codex-gpt-6.3-astra: FAILED on 175c8a006588, findings /home/jan/src/Landin-GUI/.git/items/R3.10/reviews/2.md
+- 2026-12-21T19:13Z review by codex-gpt-6.3-astra: passed on a6fa36e216db, findings /home/jan/src/Landin-GUI/.git/items/R3.10/reviews/3.md
+- 2026-12-21T19:13Z Review 2 failed 175c8a0 (returning sibling with linger 1 indistinguishable); fixed in a6fa36e with entry.placed. Review 3 passed a6fa36e.
+- 2026-12-21T19:14Z gate passed on a6fa36e216db, log /home/jan/src/Landin-GUI/.git/items/R3.10/runs/gate-a6fa36e216db-2.log
+- 2026-12-21T19:14Z promoted to main at a6fa36e216db via R3.10
+- 2026-12-21T19:15Z finished: worktree and branch removed

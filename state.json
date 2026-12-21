@@ -1,0 +1,84 @@
+{
+  "name": "R3.10",
+  "kind": "item",
+  "worktree": "/home/jan/src/Landin-GUI-r3-10",
+  "branch": "r3-10",
+  "base": "981d95887df5a3679921ab19f110a06ee7d14c60",
+  "started": "2026-12-21T18:58Z",
+  "reserved": {
+    "decision": [
+      96,
+      105
+    ],
+    "row": [
+      94,
+      103
+    ],
+    "question": [
+      92,
+      101
+    ]
+  },
+  "gates": [
+    {
+      "commit": "4a66303c1db5882013de178921179affbe347cc4",
+      "tree": "8faaba881f1eb16b1ab5cc8fac0b8f08a03f5fd9",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R3.10/runs/gate-4a66303c1db5-1.log",
+      "at": "2026-12-21T19:09Z"
+    },
+    {
+      "commit": "a6fa36e216db0a517620de6978be3b6b96f82d00",
+      "tree": "edb3ca09ecb7ff63c56fe640ad639696ec750295",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R3.10/runs/gate-a6fa36e216db-2.log",
+      "at": "2026-12-21T19:14Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "reviews": [
+    {
+      "commit": "4a66303c1db5882013de178921179affbe347cc4",
+      "change": "77ec7b97db8c19b6a06a45cd2514e34462dc0cd1",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R3.10/reviews/1.md",
+      "at": "2026-12-21T19:09Z"
+    },
+    {
+      "commit": "175c8a00658843089279a4fa3011295ea18c50f3",
+      "change": "dbaa0365830498a4cafa67e66fc601c8996ed663",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R3.10/reviews/2.md",
+      "at": "2026-12-21T19:12Z"
+    },
+    {
+      "commit": "a6fa36e216db0a517620de6978be3b6b96f82d00",
+      "change": "00f7348957ce6288e81119fdb21300d9dc2ca865",
+      "passed": true,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R3.10/reviews/3.md",
+      "at": "2026-12-21T19:13Z"
+    }
+  ],
+  "promoted": {
+    "commit": "a6fa36e216db0a517620de6978be3b6b96f82d00",
+    "via": "R3.10",
+    "at": "2026-12-21T19:14Z"
+  }
+}
