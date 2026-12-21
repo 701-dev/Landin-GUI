@@ -1,0 +1,44 @@
+{
+  "name": "r1-gate-and-answers",
+  "kind": "work",
+  "worktree": "/home/jan/src/Landin-GUI-r1-gate-and-answers",
+  "branch": "r1-gate-and-answers",
+  "base": "bca120054d257e4b6cf8ab8876e09bb11b86346d",
+  "started": "2026-12-21T16:52Z",
+  "reserved": {
+    "decision": [
+      46,
+      55
+    ],
+    "row": [
+      44,
+      53
+    ],
+    "question": [
+      42,
+      51
+    ]
+  },
+  "gates": [
+    {
+      "commit": "45a12e78517479a927d27ff6ed839660fec76430",
+      "tree": "ba6976089ffe65bbeec7bce6f84c473b01196c6a",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/r1-gate-and-answers/runs/gate-45a12e785174-1.log",
+      "at": "2026-12-21T16:54Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "promoted": {
+    "commit": "45a12e78517479a927d27ff6ed839660fec76430",
+    "via": "r1-gate-and-answers",
+    "at": "2026-12-21T16:54Z"
+  }
+}
