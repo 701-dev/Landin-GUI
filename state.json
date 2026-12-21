@@ -1,0 +1,98 @@
+{
+  "name": "R2.20",
+  "kind": "item",
+  "worktree": "/home/jan/src/Landin-GUI-r2-20",
+  "branch": "r2-20",
+  "base": "5c4ac86db6d5dca2d4135e6e904ba3b9bdfe392a",
+  "started": "2026-12-21T16:03Z",
+  "reserved": {
+    "decision": [
+      36,
+      45
+    ],
+    "row": [
+      34,
+      43
+    ],
+    "question": [
+      32,
+      41
+    ]
+  },
+  "gates": [
+    {
+      "commit": "693948f64c916817c82d1e1584e850746d251572",
+      "tree": "7f050a2c7df5da9e7249e872a356dbb7b48c7cda",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/runs/gate-693948f64c91-1.log",
+      "at": "2026-12-21T16:16Z"
+    },
+    {
+      "commit": "2808676ea441b78dd0f1d3dcf208408008236aed",
+      "tree": "540a705c46cca202859017540d2383ec180c4784",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/runs/gate-2808676ea441-2.log",
+      "at": "2026-12-21T16:24Z"
+    },
+    {
+      "commit": "bca120054d257e4b6cf8ab8876e09bb11b86346d",
+      "tree": "1dcea0766f05ea3ee9cd3f97e07648592e4e90b5",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/runs/gate-bca120054d25-3.log",
+      "at": "2026-12-21T16:29Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "reviews": [
+    {
+      "commit": "693948f64c916817c82d1e1584e850746d251572",
+      "change": "0fdcb01c871db7d5a50914ae953a8d0f5ca6bfb3",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/reviews/1.md",
+      "at": "2026-12-21T16:16Z"
+    },
+    {
+      "commit": "2808676ea441b78dd0f1d3dcf208408008236aed",
+      "change": "14fa08512af227b0cf82771ca72e32c5887073cd",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/reviews/2.md",
+      "at": "2026-12-21T16:24Z"
+    },
+    {
+      "commit": "bca120054d257e4b6cf8ab8876e09bb11b86346d",
+      "change": "fc1be9c63293c62d6a9a6e24395f9201de5f381f",
+      "passed": true,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R2.20/reviews/3.md",
+      "at": "2026-12-21T16:29Z"
+    }
+  ],
+  "promoted": {
+    "commit": "bca120054d257e4b6cf8ab8876e09bb11b86346d",
+    "via": "R2.20",
+    "at": "2026-12-21T16:30Z"
+  }
+}
