@@ -1,8 +1,10 @@
 # A window on macOS, driven from Landin
 
 Measured 2026-12-21 on `mac` (macOS 26.6.2, Apple M1 Pro, arm64),
-Landin `refine` 0.2.15, Xcode's Swift 6.4.2 for the checker. The
-session's screen was locked throughout. Cited by D-56.
+Landin `refine` 0.2.15, Xcode's Swift 6.4.2 for the checker. The first
+runs were on a locked screen; the table is from the run on the unlocked
+session the maintainer gave (Q-52), where every part worked and
+`check.sh` exited 0. Cited by D-56.
 
 ## What was built
 
@@ -25,6 +27,8 @@ the button, Space or Return presses the button.
 `spikes/macos/build.sh` builds it with `refine build`. `check.sh` builds
 it and the checker, `check.swift`, which starts the program, sends key
 and mouse events addressed to its process alone (`CGEvent.postToPid`),
+or through the HID event tap where AppKit delivers none of those, and
+then only while the program's window is in front,
 selects input sources, reads the accessibility tree through the
 `AXUIElement` interface VoiceOver uses, captures the window with
 `screencapture -l`, and writes `spikes/macos/evidence/results.json`,
@@ -36,16 +40,16 @@ capture.
 | Part | Worked | How it was checked |
 |---|---|---|
 | AppKit through the runtime, a window while AppKit owns the loop | yes | the program's log after `[NSApp run]`: `drawRect:` called by AppKit; the window listed by `CGWindowListCopyWindowInfo` at its size |
-| A software image | yes | the frame dumped from the program's pixels holds the tile exactly (651 of 651 samples); a fresh `screencapture` of the window (exit status 0) holds its checker in 117 of 117 squares and its gradients rising, each channel within 41 levels after colour management (the background, 0xdd, is captured as 0xe3) |
-| Keys and a pointer | keys yes; pointer not checked | keys: `a` and `s` reached `keyDown:` and were inserted through the input context, Delete reached `deleteBackward:`, Tab moved the focus to the button and back, Space pressed it; the field filled to 255 bytes refused a two-byte `â` whole, took one `a` to exactly 256 and refused the next, and nothing was drawn outside the field; pointer: clicks posted to the process were not delivered while the screen was locked |
+| A software image | yes | the frame dumped from the program's pixels holds the tile exactly (651 of 651 samples); a fresh `screencapture` of the window (exit status 0; 960 by 384, tagged Display P3) holds its checker in 117 of 117 squares and its gradients rising, each channel within 56 levels after colour management (41 on the locked screen's capture, tagged sRGB; the background, 0xdd, is captured as 0xe3) |
+| Keys and a pointer | yes | keys: `a` and `s` reached `keyDown:` and were inserted through the input context, Delete reached `deleteBackward:`, Tab moved the focus to the button and back, Space pressed it; the field filled to 255 bytes refused a two-byte `â` whole, took one `a` to exactly 256 and refused the next, and nothing was drawn outside the field; pointer: a click at the button's middle reached `mouseDown:` and pressed it (`via=pointer`), one inside the Hebrew run put the field's index at 9; clicks posted to the process reached nothing, locked or not, and went through the HID tap |
 | One line of text with CoreText, with a right-to-left run | yes | `CTLineGetGlyphRuns` gave three runs, ltr 0–7, rtl 7–11, ltr 11–15 (`CTRunGetStatus`); `CTLineGetOffsetForStringIndex` places indexes 8, 9 and 10 at 87.02, 77.42 and 71.67 points, right to left; the line's and the label's ink in the dumped frame (2,133 and 433 dark pixels) |
-| Composed text from an input method | dead key yes; Japanese not checked | the German layout's dead key `^` then `a` gave `insertText:` with `â`; Apple's Japanese Romaji input method was enabled and selected (status 0 each, the current source while typing) but composed nothing: the keys arrived as plain `nihon`, as the locked screen's secure input, which admits only ASCII-capable sources, would have it |
-| One button with a name for VoiceOver | not checked | the accessibility interface answered for no window of any process while the screen was locked (Finder's included); inside the process the element answers role `AXButton`, name `Send`, its frame on the screen, and the window's hit test at its middle finds it |
+| Composed text from an input method | yes | the German layout's dead key `^` gave `setMarkedText:` with `^`, then `a` gave `insertText:` with `â`; Apple's Japanese Romaji input method, enabled and selected (status 0 each), gave `setMarkedText:` for `n`, `に`, `にh`, `にほ`, `にほn`, Space converted it to `日本` (selected 0,2) and Return committed `日本` through `insertText:`. A Return posted to the process reached `keyDown:` and the input method took it, but committed nothing until the source was switched away; through the HID tap it commits at once. On the locked screen secure input let the method compose nothing |
+| One button with a name for VoiceOver | yes | from another process through `AXUIElement`: one button by role `AXButton` and name `Send`, role description `button`, the action `AXPress`, its frame at the expected origin; `AXPress` pressed it (`via=accessibility`) and left it focused, and Tab moved the focus off it. On the locked screen the interface answered for no window of any process |
 
-`results.json` marks the keys and pointer, input method and
-accessibility parts as failed and records `screen_locked`; `check.sh`
-exits with an error and says to run it again unlocked. The input sources
-were German before and after the run; the Japanese input method, enabled
+`results.json` records `screen_locked` false and the path each click and
+the commit took (`click_path`, `japanese_commit_path`, both `hid`). On
+the locked screen it had marked the pointer, Japanese and the button as
+failed. The input sources were German before and after the run; the Japanese input method, enabled
 for the run, was disabled again, as `defaults read` in another process
 shows, and each step's status is recorded.
 
@@ -104,7 +108,14 @@ Landin frame is outside what Landin promises, and none was met.
   `accessibilityHitTest:` to find the button.
 - Found by review: committing a composition appended byte by byte until
   the field was full, which could cut a character; it is now kept whole
-  or refused whole, by reading the code (no input method composed). A
+  or refused whole.
+- Found on the unlocked run, in the checker: it decoded each chunk of the
+  program's output alone, dropping one that ended inside a UTF-8
+  character, and split lines as Swift's `String`, for which CR LF is one
+  character, so the line after Return's `\r` was lost; it now splits
+  bytes. Romaji `n` stays `n` until the next key, so the kana are `にほn`.
+  On a Display P3 capture blue leaks into the other channels, so the
+  gradients are compared between squares of the same checker colour. A
   long line drew its caret past the image's row; drawing is now clipped
   to the image and the field's text to the field.
 - `refine fmt --check .` over the repository stops at a source that does
@@ -114,10 +125,7 @@ Landin frame is outside what Landin promises, and none was met.
 
 ## Not checked
 
-The pointer, Apple's Japanese input method and the button read from
-outside the process could not be checked with the screen locked (Q-52);
-`check.sh` checks all three in an unlocked session. VoiceOver itself, as
-it speaks, did not run: the check reads the tree VoiceOver reads. The
+VoiceOver itself, as it speaks, did not run: the check reads the tree VoiceOver reads. The
 image is drawn at two pixels per point whatever the display's scale; the
-window does not resize; the field's caret stays at the end; marked text
-from a dead key was not seen, only its composed result.
+window does not resize; the field's caret stays at the end. Why a Return
+posted to the process commits nothing was not traced.

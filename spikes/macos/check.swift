@@ -22,11 +22,21 @@ let dumpPath = NSTemporaryDirectory() + "landin-window-trial-frame.ppm"
 
 // MARK: the program and its log
 
+// The pipe hands over chunks that may end inside a UTF-8 character, so the
+// bytes are kept and only whole lines are decoded.
 final class Log {
-    private var text = ""
+    private var bytes = Data()
+    private var done: [String] = []
     private let lock = NSLock()
-    func append(_ more: String) { lock.lock(); text += more; lock.unlock() }
-    var lines: [String] { lock.lock(); defer { lock.unlock() }; return text.split(separator: "\n").map(String.init) }
+    func append(_ more: Data) {
+        lock.lock(); defer { lock.unlock() }
+        bytes.append(more)
+        while let end = bytes.firstIndex(of: 0x0A) {
+            done.append(String(decoding: bytes[bytes.startIndex..<end], as: UTF8.self))
+            bytes = Data(bytes[(end + 1)...])
+        }
+    }
+    var lines: [String] { lock.lock(); defer { lock.unlock() }; return done.filter { !$0.isEmpty } }
 }
 
 let log = Log()
@@ -39,8 +49,7 @@ let pipe = Pipe()
 process.standardOutput = pipe
 process.standardError = pipe
 pipe.fileHandleForReading.readabilityHandler = { handle in
-    let data = handle.availableData
-    if let more = String(data: data, encoding: .utf8) { log.append(more) }
+    log.append(handle.availableData)
 }
 
 func spin(_ seconds: Double) {
@@ -94,16 +103,40 @@ func record(_ part: String, worked: Bool, how: String, detail: [String: Any]) {
 var pid: pid_t = 0
 let source = CGEventSource(stateID: .privateState)
 
-func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06) {
+// Whether an event through the HID tap would reach the program: it is the
+// active application and, for a point, its window is the frontmost there.
+// Anything else would go to whatever the person at the Mac is using.
+func programInFront(at point: CGPoint? = nil) -> Bool {
+    guard NSRunningApplication(processIdentifier: pid)?.isActive == true else { return false }
+    guard let point else { return true }
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                kCGNullWindowID) as? [[String: Any]] else { return false }
+    for info in list where (info[kCGWindowLayer as String] as? Int) == 0 {
+        guard let b = info[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
+        if CGRect(x: b["X"]!, y: b["Y"]!, width: b["Width"]!, height: b["Height"]!).contains(point) {
+            return (info[kCGWindowOwnerPID as String] as? Int32) == pid
+        }
+    }
+    return false
+}
+
+// A key posted to the program's pid, or with `hid` through the HID event
+// tap, which goes to the active application; the caller checks
+// programInFront() first.
+func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06, hid: Bool = false) {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
         event.flags = flags
-        event.postToPid(pid)
+        if hid { event.post(tap: .cghidEventTap) } else { event.postToPid(pid) }
         spin(pause)
     }
 }
 
-func click(at point: CGPoint) {
+// A click posted to the program's pid, or with `hid` through the HID event
+// tap, which moves the pointer and goes to the window under it; the caller
+// checks programInFront(at:) first.
+func click(at point: CGPoint, hid: Bool = false) {
+    if hid { CGWarpMouseCursorPosition(point); spin(0.1) }
     for type in [CGEventType.leftMouseDown, .leftMouseUp] {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
                             mouseButton: .left)!
@@ -111,7 +144,7 @@ func click(at point: CGPoint) {
         event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowNumber))
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
                                    value: Int64(windowNumber))
-        event.postToPid(pid)
+        if hid { event.post(tap: .cghidEventTap) } else { event.postToPid(pid) }
         spin(0.08)
     }
 }
@@ -294,36 +327,39 @@ if let frame = firstFrame {
             return (Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
         }
         // The window server's colour management moves each level along a
-        // tone curve (the flat background is recorded to show it), so the
+        // tone curve (the flat background is recorded to show it), and on a
+        // wide-gamut display the capture is in the display's space, so the
         // capture is held to the tile's structure: the checker in every
         // square, and red rising to the right and green downwards, within a
-        // bound.
+        // bound.  Colour matching lets blue leak into the other channels, so
+        // each square is compared with the one two squares back, which has
+        // the same blue.  The bound allows the lift seen at the darkest
+        // green: 41 on a capture tagged sRGB, 56 on one tagged Display P3.
         var worst = 0, samples = 0, parity = 0, rising = true
-        var previousRow: [Int] = []
+        var rows: [[(Int, Int)]] = []
         // The middle of each 16-pixel square of the tile, away from its edges,
         // which a capture at another scale blends.
         for y in stride(from: 56, to: 264, by: 16) {
-            var row: [Int] = []
-            var previousRed = -1
+            var row: [(Int, Int)] = []
             for x in stride(from: 792, to: 928, by: 16) {
                 guard let (r, g, b) = captured(x, y) else { continue }
                 let (er, eg, eb) = tilePixel(x, y)
                 worst = max(worst, abs(r - er), abs(g - eg), abs(b - eb)); samples += 1
                 if (b > 200) == (eb == 0xff) { parity += 1 }
-                if r < previousRed { rising = false }
-                previousRed = r
-                row.append(g)
+                if row.count >= 2, r < row[row.count - 2].0 { rising = false }
+                row.append((r, g))
             }
-            if !previousRow.isEmpty, zip(previousRow, row).contains(where: { $0 > $1 }) { rising = false }
-            previousRow = row
+            if rows.count >= 2, zip(rows[rows.count - 2], row).contains(where: { $0.1 > $1.1 }) { rising = false }
+            rows.append(row)
         }
+        imageDetail["screen_capture_profile"] = image.colorSpace?.name.map { $0 as String } ?? "untagged"
         imageDetail["screen_capture"] = "\(image.width)x\(image.height)"
         imageDetail["screen_samples"] = samples
         imageDetail["screen_checker_squares_right"] = "\(parity)/\(samples)"
         imageDetail["screen_gradients_rising"] = rising
         imageDetail["screen_worst_channel_difference"] = worst
         if let flat = captured(20, 20) { imageDetail["background_0xdd_captured_as"] = "\(flat)" }
-        imageWorked = exact == total && samples > 0 && parity == samples && rising && worst <= 48
+        imageWorked = exact == total && samples > 0 && parity == samples && rising && worst <= 64
     }
 }
 record("image", worked: imageWorked,
@@ -365,21 +401,32 @@ key(49)                                         // space presses it
 let spacePress = waitFor(mark) { $0.hasPrefix("event press") && $0.hasSuffix("via=keys") }
 key(48)                                         // tab back to the field
 let tabbedBack = waitFor(mark) { $0 == "event focus field" }
+// A click posted to the pid first; if AppKit delivers none, the same click
+// through the HID tap, and the path that reached mouseDown: is recorded.
 mark = log.lines.count
+var clickPath = "pid"
 click(at: onScreen(64, 114))                    // the button's middle
+if waitFor(mark, timeout: 1, { $0.hasPrefix("event pointer") }) == nil {
+    if programInFront(at: onScreen(64, 114)) && programInFront(at: onScreen(24 + 80, 46)) {
+        clickPath = "hid"
+        click(at: onScreen(64, 114), hid: true)
+    } else {
+        clickPath = "pid; hid not tried: the program's window is not in front"
+    }
+}
 let pointerPress = waitFor(mark) { $0.hasPrefix("event press") && $0.hasSuffix("via=pointer") }
 let pointerLine = log.lines[mark...].first { $0.hasPrefix("event pointer") }
 mark = log.lines.count
-click(at: onScreen(24 + 80, 46))                // inside the Hebrew run
+click(at: onScreen(24 + 80, 46), hid: clickPath == "hid")   // inside the Hebrew run
 let fieldClick = waitFor(mark) { $0.hasPrefix("event pointer") && $0.contains("target=field") }
 let keysWorked = typed != nil && deleted != nil && tabbed != nil && spacePress != nil && tabbedBack != nil
 let pointerWorked = pointerPress != nil && fieldClick != nil
 record("keys_and_pointer", worked: keysWorked && pointerWorked,
-       how: "CGEvent key and mouse events posted to the program's pid; keyDown:, doCommandBySelector: and mouseDown: logged by the program",
+       how: "CGEvent key events posted to the program's pid; mouse events posted to the pid, or through the HID tap when the pid delivers none (click_path); keyDown:, doCommandBySelector: and mouseDown: logged by the program",
        detail: ["keys_worked": keysWorked, "pointer_worked": pointerWorked, "keys": keyLines, "typed": typed ?? "none", "deleted": deleted ?? "none",
                 "tab_space_tab": [tabbed ?? "none", spacePress ?? "none", tabbedBack ?? "none"],
                 "button_click": [pointerLine ?? "none", pointerPress ?? "none"],
-                "field_click": fieldClick ?? "none"])
+                "field_click": fieldClick ?? "none", "click_path": clickPath])
 
 // 5. Composed text from input methods.
 let original = TISCopyCurrentKeyboardInputSource().takeRetainedValue()
@@ -421,11 +468,28 @@ if let japanese = sourceNamed(japaneseID, all: true) {
     imeDetail["source_while_typing"] = currentSource()
     mark = log.lines.count
     for code: CGKeyCode in [45, 34, 4, 31, 45] { key(code) }    // n i h o n
-    let kana = waitFor(mark, timeout: 3) { $0.hasPrefix("event marked text=にほん") }
+    // Romaji n stays n until the next key decides it, so the kana are にほn.
+    let kana = waitFor(mark, timeout: 3) { $0.hasPrefix("event marked text=にほ") }
     key(49)                                     // space: convert
     let converted = waitFor(mark, timeout: 3) { $0.hasPrefix("event marked") && $0.contains("日本") }
+    // Return commits.  Posted to the pid it reaches keyDown: and the input
+    // method takes it, but on macOS 26 nothing is committed until the source
+    // is switched away; through the HID tap it commits at once.  The path
+    // that committed is recorded.
+    var commitPath = "pid"
+    let isCommit: (String) -> Bool = { $0.hasPrefix("event inserted text=日本") }
     key(36)                                     // return: commit
-    let committed = waitFor(mark, timeout: 3) { $0.hasPrefix("event inserted text=日本") }
+    var committed = waitFor(mark, timeout: 1, isCommit)
+    if committed == nil {
+        if programInFront() {
+            commitPath = "hid"
+            key(36, hid: true)
+            committed = waitFor(mark, timeout: 3, isCommit)
+        } else {
+            commitPath = "pid; hid not tried: the program is not active"
+        }
+    }
+    imeDetail["japanese_commit_path"] = commitPath
     japaneseWorked = kana != nil && converted != nil && committed != nil
     imeDetail["japanese"] = [kana ?? "none", converted ?? "none", committed ?? "none"]
     imeDetail["restore_status"] = Int(TISSelectInputSource(original))

@@ -233,9 +233,8 @@ Done: `spikes/macos/` holds the program, Landin alone over libobjc and
 AppKit loaded by `dlopen`, its own package, with `build.sh` and
 `check.sh`, whose Swift checker drives it into `evidence/results.json`.
 The input `roadmap/inputs/2026-12-21-macos-window.md` gives the six
-parts: window, image, CoreText's rtl run, keys and dead-key composition
-worked; pointer, Japanese input and the button's tree went unchecked on
-a locked screen (Q-52). `cases/run.sh` holds what Landin lacked (Q-53).
+parts, all worked on an unlocked session (Q-52): window, image, rtl run,
+keys and pointer, dead-key and Japanese composition, the button's tree. `cases/run.sh` holds what Landin lacked (Q-53).
 D-56: no shim. SR-54: stale `refine` on PATH.
 
 ### R2.20 — Drawing, text and accessibility in the browser
