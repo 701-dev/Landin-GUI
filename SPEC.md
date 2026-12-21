@@ -101,8 +101,9 @@ counted (`commands_refused`), and the commands before it stand. Pinned by
 
 [0150] The store holds at most one record per id. A record holds the
 id, the parent and position the widget had in the last finished frame
-that declared it, whether it was focusable then, the number of the last
-frame it was seen in, and four words of 64 bits that are the widget's own,
+that declared it, whether it was focusable then, that frame's number
+(`placed`, zero until one has), the number of the last frame that
+declared the widget or kept its record (`seen`), and four words of 64 bits that are the widget's own,
 zero when the record is made. `frame.over` clears every record, and a
 record whose id is absent is free. `frame.find` gives the slot of an
 id's record. Pinned by `test_state_is_admitted_and_kept`.
@@ -114,13 +115,17 @@ Declaring a focusable widget admits its record in the same way, so that
 its parent and position are kept, and declaring any widget that has a
 record marks it seen. When a frame finishes, the record of each widget
 it declared takes that widget's parent, position and whether it was
-focusable, however late in the frame the record was made. Until then a
-record keeps the last finished frame's, so the neighbours a widget had
-in that frame can be found while the next is built. A widget with no
+focusable, and that frame's number, however late in the frame the
+record was made. Until then a record keeps the last finished frame's,
+so the neighbours a widget had in that frame are the records whose
+`placed` is that frame's number, found while the next is built; a
+record kept through `linger` from an earlier frame has an earlier
+`placed`. A widget with no
 record and no need of one has none. Pinned by
 `test_state_is_admitted_and_kept`,
 `test_focusable_widgets_keep_parent_and_order`,
-`test_positions_stand_until_the_frame_finishes` and
+`test_positions_stand_until_the_frame_finishes`,
+`test_a_returning_sibling_is_told_apart` and
 `test_a_record_made_late_takes_the_declared_parent`.
 
 [0170] Refusal. When no slot is free, the record is refused and counted

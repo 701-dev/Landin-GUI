@@ -498,3 +498,44 @@ test_a_record_made_late_takes_the_declared_parent: (inout each: test.case) -> no
     test.equal_u64(each, u64(s.store[held.slot].order), u64(no_order))
     test.check(each, not s.store[held.slot].focusable, "and is not focusable")
 end test_a_record_made_late_takes_the_declared_parent
+
+--  Whether `which` stood in the last finished frame at position `order`.
+stood_at: (s: session, which: ident.id, order: u32) -> (yes: bool) =
+    held := find(s, which)
+    yes = held.found and s.store[held.slot].placed == s.number - 1 and
+          s.store[held.slot].order == order
+end stood_at
+
+test_a_returning_sibling_is_told_apart: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 1)
+    form := named("form")
+    a := ident.child(form, "a")
+    b := ident.child(form, "b")
+    c := ident.child(form, "c")
+    d := ident.child(form, "d")
+    --  D stood third, then C; D's record is kept through linger.
+    three(s, form, a, b, d)
+    three(s, form, a, b, c)
+    test.equal_u64(each, s.number, 2)
+    start(s, no_events, instant(0))
+    _ = appear(s, a, form, true)
+    _ = appear(s, c, form, true)
+    _ = appear(s, d, form, true)
+    --  Both say position 2, but only C stood there in the last frame.
+    test.equal_u64(each, u64(order_of(s, c)), 2)
+    test.equal_u64(each, u64(order_of(s, d)), 2)
+    test.check(each, stood_at(s, b, 1), "B stood second in the last frame")
+    test.check(each, stood_at(s, c, 2), "C was B's next sibling")
+    test.check(each, not stood_at(s, d, 2), "D was not in the last frame")
+    held := find(s, d)
+    test.equal_u64(each, s.store[held.slot].placed, 1)
+    finish(s)
+    test.equal_u64(each, s.store[held.slot].placed, 3)
+end test_a_returning_sibling_is_told_apart

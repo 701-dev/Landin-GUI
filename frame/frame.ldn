@@ -66,13 +66,16 @@ public no_order: u32 = 0xffffffff
 --- record whose `which` is absent is free.  `parent` and `order` are
 --- where the widget stood in the last finished frame that declared it: its
 --- parent's id, and its position among that frame's focusable widgets
---- counting from zero, or `no_order`.  `data` is the widget's own.
+--- counting from zero, or `no_order`.  `placed` is that frame's number,
+--- zero before one finishes; `seen` the last frame that declared the
+--- widget or kept its record.  `data` is the widget's own.
 public entry: type = struct
     which: ident.id
     parent: ident.id
     order: u32
     focusable: bool
     seen: u64
+    placed: u64
     data: [4]u64
 end entry
 
@@ -169,7 +172,7 @@ public over: (store: []mut entry, widgets: []mut widget,
                  shown_text, building_nodes, building_text) =
     for each in store do
         each = (which: ident.absent(), parent: ident.absent(),
-                order: no_order, focusable: false, seen: 0, data: zeroed)
+                order: no_order, focusable: false, seen: 0, placed: 0, data: zeroed)
     end for
     s = (store: store, widgets: widgets, commands: commands,
          shown: (nodes: shown_nodes, text: shown_text, count: 0,
@@ -287,7 +290,8 @@ admit: (inout s: session, which: ident.id) -> (slot: usize, kept: bool) =
     for each, index in s.store do
         if each.which == ident.absent() then
             each = (which: which, parent: ident.absent(), order: no_order,
-                    focusable: false, seen: s.number, data: zeroed)
+                    focusable: false, seen: s.number, placed: 0,
+                    data: zeroed)
             slot = index
             kept = true
             return
@@ -447,12 +451,13 @@ public finish: (inout s: session) -> none =
             s.store[held.slot].parent = placed.parent
             s.store[held.slot].order = placed.order
             s.store[held.slot].focusable = placed.order <> no_order
+            s.store[held.slot].placed = s.number
         end if
     end for
     for each in s.store do
         if each.which <> ident.absent() and s.number - each.seen > s.linger then
             each = (which: ident.absent(), parent: ident.absent(),
-                    order: no_order, focusable: false, seen: 0, data: zeroed)
+                    order: no_order, focusable: false, seen: 0, placed: 0, data: zeroed)
             s.report.retired = s.report.retired + 1
         end if
     end for

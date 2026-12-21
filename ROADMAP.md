@@ -309,7 +309,7 @@ id that admits, refuses when full without evicting and retires after
 position; a frame arena of widgets and drawing commands; requests for a
 wake time, composition and focus; a report of every refusal; and a
 double-buffered accessibility snapshot. `SPEC.md` [0100] to [0230],
-D-96 to D-99, D-13 now pinned; `frame/frame_test.ldn`, fourteen cases.
+D-96 to D-99, D-13 now pinned; `frame/frame_test.ldn`, fifteen cases.
 SR-94 holds change notifications, announcements and stale actions;
 SR-95 a compiler diagnostic.
 
