@@ -229,7 +229,7 @@ needs a shim in C or Objective-C.
 
 ### R2.20 — Drawing, text and accessibility in the browser
 
-Status: planned
+Status: active
 Depends on: R1.20
 
 Compare two ways to run in the browser on one small form: a button, a
