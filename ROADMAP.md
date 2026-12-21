@@ -332,7 +332,7 @@ encoder, passing under `scripts/refine test`.
 
 ### R3.30 — Layout, text-measure boundary and theme tokens
 
-Status: planned
+Status: active
 Depends on: R3.10
 
 Specify in `SPEC.md` and implement bounded layout: alignment to the
