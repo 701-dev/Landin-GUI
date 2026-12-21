@@ -1,0 +1,18 @@
+- 2026-12-21T19:16Z started from a6fa36e216db in /home/jan/src/Landin-GUI-r3-20
+- 2026-12-21T19:20Z design: focus lives in the frame session (new file frame/focus.ldn, same module). Two tiers: session.focused (a Tab stop: reach_stop or reach_group) and per composite entry.active. Navigation actions are applied in start() over the LAST frame's widget list (what the user saw), before the arena resets; repair, focus requests and modal changes in finish() before records take this frame's positions. Abstract actions (next/previous contextual, next_stop/previous_stop, next_item/previous_item, enter, leave, activate) via caller key bindings with an edge; encoder as new event turn(steps: i8). Unconsumed actions are delivered as deeds into caller storage, refused when full.
+- 2026-12-21T19:25Z implemented frame/focus.ldn + frame.ldn changes; frame/focus_test.ldn 8 cases, 23 frame tests pass; two mutations (repair order, stop eligibility) each fail tests. Choices: stops wrap, items stop at the ends; disabled items may be active and are never activated; Tab arriving on a composite enters it, a panel's next does not; modal: last declared stands, return target in the modal's record, opened with nothing focused holds itself; a composite without a record (store full) keeps no active child and has its moves delivered.
+- 2026-12-21T19:30Z closed and committed f756c25: SPEC [0300]-[0370], D-106..D-109, capabilities, roadmap complete; refine build/test(29)/fmt and check.py and script tests (56) pass
+- 2026-12-21T19:30Z review started by hand (no [launch] review in process.local.toml): paseo agent 50b59669 codex/gpt-6.3-astra medium full-access, on f756c25
+- 2026-12-21T19:31Z review by codex/gpt-6.3-astra: FAILED on f756c2506179, findings /home/jan/src/Landin-GUI/.git/items/R3.20/reviews/1.md
+- 2026-12-21T19:32Z review 1 FAIL (codex/gpt-6.3-astra): 5 findings, all accepted: stale modal back on a covered modal; has_focus via stale active on a former group; Tab with no other stop enters; navigation drops deeds before next start; item request accepted under a plain stop. Fixing each with a test.
+- 2026-12-21T19:34Z review-1 fixes committed f6b6cec; five regression tests each fail on f756c25 and pass now; refine test 28+6, fmt, build, check.py pass. Re-review on f6b6cec.
+- 2026-12-21T19:35Z review by codex/gpt-6.3-astra: FAILED on f6b6cec4ee0b, findings /home/jan/src/Landin-GUI/.git/items/R3.20/reviews/2.md
+- 2026-12-21T19:36Z review 2 FAIL: no_order sibling won repair; Done lacked fixes. Fixed in 2870087eee7f, regression test fails on f6b6cec. Re-review.
+- 2026-12-21T19:37Z review by codex/gpt-6.3-astra: passed on 2870087eee7f, findings /home/jan/src/Landin-GUI/.git/items/R3.20/reviews/3.md
+- 2026-12-21T19:38Z gate passed on 2870087eee7f, log /home/jan/src/Landin-GUI/.git/items/R3.20/runs/gate-2870087eee7f-1.log
+- 2026-12-21T19:39Z merged main 72925fe (R3.30) at 1d7fca39326c; prose conflicts only; merged tree checks and 49 tests pass; needs review of merged tree and gate
+- 2026-12-21T19:42Z review by codex/gpt-6.3-astra: passed on 1d7fca39326c, findings /home/jan/src/Landin-GUI/.git/items/R3.20/reviews/4.md
+- 2026-12-21T19:43Z gate passed on 1d7fca39326c, log /home/jan/src/Landin-GUI/.git/items/R3.20/runs/gate-1d7fca39326c-2.log
+- 2026-12-21T19:43Z promoted to main at 1d7fca39326c via R3.20
+- 2026-12-21T19:43Z merged-tree review PASS (1 non-blocking doc note on [0350] full-store item request, not applied); gate passed 1d7fca39326c tree db83feaed8a2; promoted: main at 1d7fca39326c
+- 2026-12-21T19:43Z finished: worktree and branch removed
