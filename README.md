@@ -41,6 +41,9 @@ refine build     # checks every module of the package
 refine test      # runs every module's tests
 ```
 
+With Nix, `nix develop` gives a shell with the pinned compiler, and
+`scripts/refine` stands for `refine` without one.
+
 The package is `dev701/gui`. That name is provisional.
 
 ## Where to read more

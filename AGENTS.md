@@ -39,7 +39,19 @@ python3 scripts/remote.py list           # SSH peers configured in process.local
 python3 scripts/template.py update       # merge the template's later changes
 ```
 
-> TEMPLATE: add the product's build, test and lint commands, and how to select one test.
+The product, from the worktree's root. `scripts/refine` is `refine`, or
+the one `flake.nix` pins where the host has none (D-16):
+
+```sh
+scripts/refine build                     # check every module of the package
+scripts/refine test                      # run every module's tests
+scripts/refine test ident --filter root  # one module's tests whose names contain `root`
+scripts/refine fmt --check .             # the lint: every source in the one layout
+scripts/refine fmt ident                 # rewrite a module's sources in it
+```
+
+The gate runs `process.toml`'s commands: `check.py`, the script tests and
+the three product commands, each through its wrapper.
 
 ## Sources of truth
 

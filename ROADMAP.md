@@ -173,7 +173,7 @@ trials.
 
 ### R1.20 — The product's own gate
 
-Status: active
+Status: complete
 Depends on: R1.10
 
 The product's build, tests and lints join `process.toml`'s gate commands
@@ -186,6 +186,16 @@ would need.
 Exit evidence: a gate run, recorded by `item.py gate`, that builds and
 tests the product, with no `still the template's` note left; and, where
 a CI host runs the workflow, that run passing on the same commit.
+
+Done: `flake.nix` takes Landin's flake as an input, which pins the
+published `refine` 0.2.15 by `flake.lock`. `process.toml`'s gate adds
+`refine fmt --check .`, `refine build` and `refine test`, each through
+`scripts/refine`, which takes the compiler from `PATH` or the pinned
+environment (D-16, pinned by `scripts/tests/test_gate.py`); the Python
+commands go through `scripts/py`, so the gate runs where neither tool is
+on `PATH`. `AGENTS.md` lists the commands and how to select one test,
+with no `still the template's` note left. The workflow installs Nix for
+the compiler; no CI host runs it. Evidence: `item.py gate R1.20`'s run.
 
 ### R1 gate
 

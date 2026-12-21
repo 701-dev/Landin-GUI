@@ -23,6 +23,9 @@ jobs:
           # The oldest Python the tools support, so that the gate shows they
           # still run on it; a developer's pinned environment may be newer.
           python-version: "3.11"
+      # The compiler comes from the pinned environment: scripts/refine
+      # finds no refine on PATH here and takes flake.nix's (D-16).
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
       - name: Run the gate's commands
         run: |
           git config user.name gate

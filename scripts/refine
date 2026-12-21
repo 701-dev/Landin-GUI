@@ -1,0 +1,18 @@
+#!/bin/sh
+# Run the Landin compiler: the one on PATH, or the pinned environment's
+# where the host has none (NixOS, for one).
+#
+#     scripts/refine test
+#
+# The gate's commands call this rather than `refine`, so that they run
+# whether or not the host, or the shell the gate was started from, has
+# the compiler on PATH (D-16).
+if command -v refine > /dev/null 2>&1; then
+    exec refine "$@"
+fi
+root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+if command -v nix > /dev/null 2>&1 && [ -f "$root/flake.nix" ]; then
+    exec nix develop --option warn-dirty false "$root" -c refine "$@"
+fi
+echo "scripts/refine: no refine on PATH and no nix to provide one; the product needs Landin's refine 0.2.15 or later (handoff.md says where to get it)" >&2
+exit 127

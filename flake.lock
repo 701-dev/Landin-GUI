@@ -1,6 +1,63 @@
 {
   "nodes": {
+    "landin": {
+      "inputs": {
+        "nix-packages": "nix-packages",
+        "nixpkgs": [
+          "landin",
+          "nix-packages",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797861211,
+        "narHash": "sha256-+3Tz0hC/xNw1b8uPNVZxynhfTszQeBnuaPDSzR5w5FE=",
+        "owner": "701-dev",
+        "repo": "Landin",
+        "rev": "1d067f6fa42b45e649280d5114b5bc2b38f9cd28",
+        "type": "github"
+      },
+      "original": {
+        "owner": "701-dev",
+        "repo": "Landin",
+        "type": "github"
+      }
+    },
+    "nix-packages": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1797667889,
+        "narHash": "sha256-9z3XhhzvX7zP4MptXjIWlSEroERzeDKxt6AlVQhsZvo=",
+        "owner": "701-dev",
+        "repo": "nix-packages",
+        "rev": "f658787e2e1fdeb2a87c5ec814d30a055d049246",
+        "type": "github"
+      },
+      "original": {
+        "owner": "701-dev",
+        "repo": "nix-packages",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
+      "locked": {
+        "lastModified": 1787135253,
+        "narHash": "sha256-RD2kNWCG+Bjo6h+JVjWVNntZs2GtRoeY2xHjts/FNkA=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ffb3c9b700e759be2ef13237c9d8f953b32a1e46",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "ffb3c9b700e759be2ef13237c9d8f953b32a1e46",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
       "locked": {
         "lastModified": 1796541329,
         "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
@@ -18,7 +75,8 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "landin": "landin",
+        "nixpkgs": "nixpkgs_2"
       }
     }
   },

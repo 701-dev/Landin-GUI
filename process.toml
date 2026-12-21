@@ -16,8 +16,17 @@ batches = false
 [gate]
 # The complete gate, each command run in the candidate's worktree; the
 # first failure ends it.  Add the product's build, tests and lints here,
-# so that the gate is what CI runs and nothing less.
-commands = ["python3 check.py", "python3 -m unittest discover -s scripts/tests"]
+# so that the gate is what CI runs and nothing less.  Each tool is called
+# through its wrapper under scripts/, which takes it from PATH or else
+# from the pinned environment: the gate runs a command as written, from
+# whatever shell started it (D-16).
+commands = [
+    "scripts/py check.py",
+    "scripts/py -m unittest discover -s scripts/tests",
+    "scripts/refine fmt --check .",
+    "scripts/refine build",
+    "scripts/refine test",
+]
 # A change under one of these paths is to the gate's own machinery: it
 # gates alone, as a batch of one, never beside other members.
 alone = [".github/", "process.toml", "flake.nix", "flake.lock"]

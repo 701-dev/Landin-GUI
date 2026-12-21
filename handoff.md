@@ -28,9 +28,10 @@ Three things only this host or the maintainer's notes say:
   2026-12-21, to its items for graphics, windows, glyph sets and small
   displays; whether they have landed is Landin's roadmap's to say.
   Requests to Landin go to its maintainer, who is also this project's.
-- The compiler is not on this host's `PATH`. `nix build
-  github:701-dev/Landin --no-link --print-out-paths` gives a directory
-  whose `bin/refine` is the published one.
+- The compiler is not on this host's `PATH`. `scripts/refine` runs the
+  one `flake.nix` pins, the published release, through `nix develop`;
+  `nix build github:701-dev/Landin --no-link --print-out-paths` gives a
+  directory whose `bin/refine` is Landin's latest published one.
 
 ## The design, in one page
 

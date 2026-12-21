@@ -11,6 +11,10 @@ becomes a history.
 - The package `dev701/gui` builds as a Landin library with Landin 0.2.15:
   `refine build`.
 - Its tests run with `refine test`. They have run on Linux x86-64 only.
+- `refine fmt --check .` holds every source to Landin's one layout.
+- The gate runs all three beside the process's own checks, with the
+  compiler `flake.nix` pins where the host has none. No CI host runs
+  the project's workflow.
 
 ## Widget identity
 

@@ -19,3 +19,4 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-12](decisions/D-12.md) | The library is a package outside Landin and builds on Landin's window provider | yes |
 | [D-13](decisions/D-13.md) | The platform or the application owns the loop, never the library | yes |
 | [D-14](decisions/D-14.md) | A frame's output is a display list | yes |
+| [D-16](decisions/D-16.md) | The gate calls each tool through a wrapper that falls back to the pinned environment | yes |
