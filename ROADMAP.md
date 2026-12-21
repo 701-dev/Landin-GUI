@@ -286,7 +286,7 @@ and decides what it takes in its own decision.
 
 ### R3.10 — Frame step, bounded state store and output lists
 
-Status: planned
+Status: active
 Depends on: R2.10, R2.20
 
 Specify in `SPEC.md` and implement the frame's lifecycle. The caller
