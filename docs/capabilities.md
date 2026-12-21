@@ -13,8 +13,8 @@ becomes a history.
 - Its tests run with `refine test`. They have run on Linux x86-64 only.
 - `refine fmt --check .` holds every source to Landin's one layout.
 - The gate runs all three beside the process's own checks, with the
-  compiler `flake.nix` pins where the host has none. No CI host runs
-  the project's workflow.
+  compiler `flake.nix` pins where the host has none. GitHub Actions
+  runs the same commands on every push, on Linux x86-64.
 
 ## Widget identity
 

@@ -195,7 +195,8 @@ environment (D-16, pinned by `scripts/tests/test_gate.py`); the Python
 commands go through `scripts/py`, so the gate runs where neither tool is
 on `PATH`. `AGENTS.md` lists the commands and how to select one test,
 with no `still the template's` note left. The workflow installs Nix for
-the compiler; no CI host runs it. Evidence: `item.py gate R1.20`'s run.
+the compiler. Evidence: `item.py gate R1.20`'s run, and GitHub Actions'
+run of the workflow on the promoted commit.
 
 ### R1 gate
 
