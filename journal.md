@@ -1,0 +1,5 @@
+- 2026-12-21T18:55Z started from 81abd3b8a4ed in /home/jan/src/Landin-GUI-add-phase-r3
+- 2026-12-21T18:56Z Added Phase R3 (R3.10-R3.40, gate) after R2 gate as the brief gives it, items written in ROADMAP's prose voice; each names the literature input's sections that bear on it by their exact headings. item.py status in the worktree reads main's roadmap, so R3.10 shows as current only after promotion.
+- 2026-12-21T18:58Z gate passed on 981d95887df5, log /home/jan/src/Landin-GUI/.git/items/add-phase-r3/runs/gate-981d95887df5-1.log
+- 2026-12-21T18:58Z promoted to main at 981d95887df5 via add-phase-r3
+- 2026-12-21T18:58Z finished: worktree and branch removed
