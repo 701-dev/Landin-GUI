@@ -17,10 +17,11 @@ or not a skill is selected.
 Landin GUI is a library for graphical user interfaces written in Landin,
 for targets from a 128 by 64 monochrome panel to desktops and the
 browser. It has begun and is not usable: the package `dev701/gui` builds
-and holds two modules with their tests: `ident`, widget identity, and
+and holds five modules with their tests: `ident`, widget identity,
 `frame`, the frame's lifecycle over bounded caller storage, with focus
-and navigation by keys or an encoder. There is no
-window and no widget. [docs/capabilities.md](docs/capabilities.md)
+and navigation by keys or an encoder, `layout`, `measure`, the caller's
+text measure, and `theme`, the tokens. There is no window and no widget.
+[docs/capabilities.md](docs/capabilities.md)
 lists what works, and [handoff.md](handoff.md) gives the design. The
 compiler is Landin's `refine`, 0.2.15 or later; `handoff.md` says where
 to get it on a host that lacks it.

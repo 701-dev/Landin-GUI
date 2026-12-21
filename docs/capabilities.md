@@ -62,8 +62,40 @@ becomes a history.
 - Shown by `refine test`, module `frame`, fourteen cases in
   `focus_test.ldn`, with no window and no loop.
 
+## Layout
+
+- `layout.arrange` places items of measured sizes, in caller storage,
+  along lines aligned to their logical start, end or centre, wraps them
+  when the box narrows, and mirrors the whole layout for right-to-left
+  text (`SPEC.md` [0400] to [0430]).
+- Each item's visible part and cut, and a report of what was cut,
+  hidden or refused for want of storage and of the content's extent
+  ([0440], [0450]).
+- Shown by `refine test`, module `layout`, six cases.
+
+## Measuring text
+
+- The caller's text system measures through `measure.measurer`: a run's
+  advance, where it may be cut, and a face's line metrics; `elide`
+  shortens what is drawn, never the text ([0460], [0470]).
+- Shown by `refine test`, module `measure`, three cases, over a stub
+  measurer.
+
+## Theme tokens
+
+- Colour tokens with a `host` palette after System 7, Mac OS 8 and BeOS,
+  every text and part pair at WCAG 2.2 AA, and a one bit `panel`
+  palette ([0480], [0490]).
+- Size tokens set per profile from measured line or cell heights
+  ([0500]).
+- The `panel`'s state table, a channel per state, and the drawing of its
+  frame, inversion and rings into the frame's commands ([0510] to
+  [0530]); twelve widget states for the snapshot and the theme ([0540]).
+- Shown by `refine test`, module `theme`, five cases, one of which draws
+  every state combination of four kinds of widget on one bit.
+
 ## What does not exist yet
 
-No window, no layout, no text, no theme and no widget: the frame's lists
-and focus exist, but nothing yet draws into them or describes itself in
-them. [The roadmap](../ROADMAP.md) holds that work.
+No window, no text system and no widget: the layout, the text measure,
+the tokens and focus exist, but no widget yet draws with them or
+describes itself. [The roadmap](../ROADMAP.md) holds that work.

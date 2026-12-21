@@ -1,0 +1,353 @@
+--  refine test runs each test_ routine of this file.  The `panel`'s
+--  looks are drawn into a one bit canvas of the test's own: the drawing
+--  commands `panel_draw` adds, in the bits `panel_palette` gives their
+--  tokens, and a stub glyph for each glyph the look names, in the
+--  text's bit.  No display is needed (D-14).
+import core/test
+import dev701/gui/frame
+import dev701/gui/ident
+
+wide: i32 = 40
+high: i32 = 26
+
+canvas: type = struct
+    bits: [1040]bool
+end canvas
+
+plot: (inout c: canvas, x: i32, y: i32, ink: bool) -> none =
+    if x >= 0 and y >= 0 and x < wide and y < high then
+        c.bits[usize(y * wide + x)] = ink
+    end if
+end plot
+
+fill_rect: (inout c: canvas, area: frame.rect, ink: bool) -> none =
+    for y in area.y..<area.y + area.height do
+        for x in area.x..<area.x + area.width do
+            plot(c, x, y, ink)
+        end for
+    end for
+end fill_rect
+
+outline_rect: (inout c: canvas, area: frame.rect, ink: bool) -> none =
+    for x in area.x..<area.x + area.width do
+        plot(c, x, area.y, ink)
+        plot(c, x, area.y + area.height - 1, ink)
+    end for
+    for y in area.y..<area.y + area.height do
+        plot(c, area.x, y, ink)
+        plot(c, area.x + area.width - 1, y, ink)
+    end for
+end outline_rect
+
+paint: (inout c: canvas, s: frame.session) -> none =
+    for item in frame.commands(s) do
+        match item.kind
+            frame.fill(area, colour): fill_rect(c, area, panel_ink(colour))
+            frame.outline(area, colour): outline_rect(c, area, panel_ink(colour))
+        end match
+    end for
+end paint
+
+--  The stub glyph set: a box at the widget's left, a disclosure, a
+--  marker, and a label whose glyphs are four columns, thinned to every
+--  other pixel when sparse and crossed by a line when struck.
+glyphs: (inout c: canvas, area: frame.rect, seen: look) -> none =
+    ink := not seen.inverted
+    x := area.x
+    y := area.y
+    if seen.box <> glyph_none then
+        outline_rect(c, (x: x + 3, y: y + 3, width: 4, height: 4), ink)
+        if seen.box == glyph_box_mark then
+            plot(c, x + 4, y + 4, ink)
+            plot(c, x + 5, y + 5, ink)
+        elsif seen.box == glyph_box_dash then
+            plot(c, x + 4, y + 5, ink)
+            plot(c, x + 5, y + 5, ink)
+        end if
+    end if
+    if seen.disclosure == glyph_closed then
+        fill_rect(c, (x: x + 9, y: y + 3, width: 1, height: 3), ink)
+    elsif seen.disclosure == glyph_open then
+        fill_rect(c, (x: x + 8, y: y + 4, width: 3, height: 1), ink)
+    end if
+    if seen.marker then
+        fill_rect(c, (x: x + 12, y: y + 3, width: 1, height: 4), ink)
+    end if
+    for column in i32(0)..<4 do
+        for row in i32(0)..<3 do
+            lit := seen.label <> label_sparse or (column + row) % 2 == 0
+            if lit then
+                plot(c, x + 14 + 2 * column, y + 3 + row, ink)
+            end if
+        end for
+    end for
+    if seen.label == label_struck then
+        fill_rect(c, (x: x + 14, y: y + 4, width: 7, height: 1), ink)
+    end if
+end glyphs
+
+widget_area: frame.rect = (x: 8, y: 8, width: 24, height: 10)
+
+no_events: [0]frame.event = zeroed
+
+render: (inout s: frame.session, flags: frame.states, boxed: bool, glyph_height: i32)
+        -> (c: canvas) =
+    c = zeroed
+    frame.start(s, no_events, frame.instant(0))
+    seen := panel_look(flags, boxed, glyph_height)
+    _ = panel_draw(s, ident.root(), widget_area, seen)
+    paint(c, s)
+    glyphs(c, widget_area, seen)
+    frame.finish(s)
+end render
+
+alike: (a: canvas, b: canvas) -> (yes: bool) =
+    yes = true
+    for bit, index in a.bits do
+        if bit <> b.bits[index] then
+            yes = false
+            return
+        end if
+    end for
+end alike
+
+--  Draw a widget in every combination of `flags`, each present or not,
+--  with each of `group`'s states in turn, and count the pairs of
+--  combinations that look alike on one bit.
+alike_pairs: (flags: []frame.states, group: []frame.states, boxed: bool,
+              glyph_height: i32) -> (pairs: u64, drawn: u64) =
+    mut store: [1]frame.entry = zeroed
+    mut roster: [1]frame.widget = zeroed
+    mut commands: [8]frame.command = zeroed
+    mut nodes_a: [1]frame.node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]frame.node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := frame.over(store, roster, commands, nodes_a, text_a, nodes_b, text_b, 0)
+    mut images: [64]canvas = zeroed
+    mut count := usize(0)
+    for mask in u32(0)..<(u32(1) << u32(lenof flags)) do
+        for extra in group do
+            mut set := extra
+            for flag, index in flags do
+                if mask >> u32(index) & 1 == 1 then
+                    set = set | flag
+                end if
+            end for
+            images[count] = render(s, set, boxed, glyph_height)
+            count = count + 1
+        end for
+    end for
+    pairs = 0
+    drawn = u64(count)
+    for a in usize(0)..<count do
+        for b in a + 1..<count do
+            if alike(images[a], images[b]) then
+                pairs = pairs + 1
+            end if
+        end for
+    end for
+end alike_pairs
+
+test_states_are_distinct_on_one_bit: (inout each: test.case) -> none =
+    plain: [1]frame.states = [frame.states(0)]
+    checks: [3]frame.states = [frame.states(0), frame.state_checked, frame.state_mixed]
+    disclosures: [3]frame.states = [frame.states(0), frame.state_expanded,
+                                    frame.state_collapsed]
+    button: [4]frame.states = [frame.state_focused, frame.state_pressed,
+                               frame.state_disabled, frame.state_default]
+    checkbox: [4]frame.states = [frame.state_focused, frame.state_pressed,
+                                 frame.state_disabled, frame.state_invalid]
+    field: [4]frame.states = [frame.state_focused, frame.state_disabled,
+                              frame.state_read_only, frame.state_invalid]
+    row: [4]frame.states = [frame.state_focused, frame.state_selected,
+                            frame.state_pressed, frame.state_disabled]
+    heights: [2]i32 = [8, 5]
+    for height in heights do
+        buttons := alike_pairs(button, plain, false, height)
+        test.equal_u64(each, buttons.drawn, 16)
+        test.equal_u64(each, buttons.pairs, 0)
+        boxes := alike_pairs(checkbox, checks, true, height)
+        test.equal_u64(each, boxes.drawn, 48)
+        test.equal_u64(each, boxes.pairs, 0)
+        fields := alike_pairs(field, plain, false, height)
+        test.equal_u64(each, fields.drawn, 16)
+        test.equal_u64(each, fields.pairs, 0)
+        rows := alike_pairs(row, disclosures, false, height)
+        test.equal_u64(each, rows.drawn, 48)
+        test.equal_u64(each, rows.pairs, 0)
+    end for
+    --  The control: a table that showed focus by inversion, as selection
+    --  is shown, would make a focused row look like a selected one.
+    mut store: [1]frame.entry = zeroed
+    mut roster: [1]frame.widget = zeroed
+    mut commands: [8]frame.command = zeroed
+    mut nodes_a: [1]frame.node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]frame.node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := frame.over(store, roster, commands, nodes_a, text_a, nodes_b, text_b, 0)
+    selected := render(s, frame.state_selected, false, 8)
+    mut focused_as_inverted: canvas = zeroed
+    frame.start(s, no_events, frame.instant(0))
+    mut wrong := panel_look(frame.state_focused, false, 8)
+    wrong.inverted = true
+    wrong.rule = false
+    _ = panel_draw(s, ident.root(), widget_area, wrong)
+    paint(focused_as_inverted, s)
+    glyphs(focused_as_inverted, widget_area, wrong)
+    frame.finish(s)
+    test.check(each, alike(selected, focused_as_inverted), "the raster tells two states apart only by their channels")
+end test_states_are_distinct_on_one_bit
+
+test_each_state_has_its_own_channel: (inout each: test.case) -> none =
+    owners: [9]frame.states = [frame.state_focused, frame.state_selected,
+                               frame.state_pressed, frame.state_checked,
+                               frame.state_disabled, frame.state_expanded,
+                               frame.state_invalid, frame.state_read_only,
+                               frame.state_default]
+    for a, i in owners do
+        test.check(each, panel_channel(a) <> channel(0), "every state has a channel on the panel")
+        for b, j in owners do
+            if i <> j then
+                test.check(each, panel_channel(a) & panel_channel(b) == channel(0), "no two states share a channel")
+            end if
+        end for
+    end for
+    test.check(each, panel_channel(frame.state_mixed) == channel_box, "mixed is a value of the box, as checked is")
+    test.check(each, panel_channel(frame.state_collapsed) == channel_disclosure, "collapsed is a value of the disclosure")
+    test.check(each, panel_channel(frame.state_focusable) == channel(0), "being focusable is not drawn")
+    --  Bound to a name first: refine 0.2.15 fails on an or of two
+    --  constants written as the argument itself.
+    both := frame.state_focused | frame.state_selected
+    test.check(each, panel_channel(both) == channel(0), "a set of states has no one channel")
+    --  Inversion means selection, in every combination of states.
+    for bits in u32(0)..<4096 do
+        flags := frame.states(bits)
+        seen := panel_look(flags, true, 8)
+        test.check(each, seen.inverted == (flags & frame.state_selected == frame.state_selected), "only selection inverts")
+    end for
+    --  The selection inverts because the panel gives the highlight ink
+    --  and the text on it paper.
+    test.check(each, panel_ink(token_highlight) and not panel_ink(token_highlight_text), "the highlight is ink under paper text")
+    test.check(each, panel_ink(token_text) and not panel_ink(token_surface), "text is ink on paper")
+    test.check(each, panel_ink(token_focus) and panel_ink(token_outline), "the rules are ink")
+    test.equal_u64(each, u64(lenof panel_palette), u64(token_count))
+end test_each_state_has_its_own_channel
+
+test_rings_are_outset: (inout each: test.case) -> none =
+    mut store: [1]frame.entry = zeroed
+    mut roster: [1]frame.widget = zeroed
+    mut commands: [4]frame.command = zeroed
+    mut nodes_a: [1]frame.node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]frame.node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := frame.over(store, roster, commands, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.start(s, no_events, frame.instant(0))
+    plain := panel_look(frame.states(0), false, 8)
+    test.check(each, panel_draw(s, ident.root(), widget_area, plain), "an idle widget draws its frame")
+    held := frame.state_focused | frame.state_default | frame.state_pressed
+    busy := panel_look(held, false, 8)
+    test.check(each, panel_draw(s, ident.root(), widget_area, busy), "a busy widget draws its frame and rings")
+    frame.finish(s)
+    drawn := frame.commands(s)
+    test.equal_u64(each, u64(lenof drawn), 4)
+    expected: [4]frame.rect = [widget_area, grow(widget_area, -1), grow(widget_area, 1),
+                               grow(widget_area, 3)]
+    for item, index in drawn do
+        match item.kind
+            frame.fill(area, colour): test.failure(each, "no fill is drawn")
+            frame.outline(area, colour): begin
+                want := expected[index]
+                test.check(each, area.x == want.x and area.y == want.y and area.width == want.width and area.height == want.height, "each outline is where the state table puts it")
+            end
+        end match
+    end for
+    --  On one bit, a pixel of the surface parts the focus rule from
+    --  the frame, and from the default ring when there is one.
+    focused := render(s, frame.state_focused, false, 8)
+    test.check(each, ruled_apart(focused, 2), "the rule is two pixels out, a pixel from the frame")
+    both := frame.state_focused | frame.state_default
+    ringed := render(s, both, false, 8)
+    test.check(each, ruled_apart(ringed, 3), "beside the default ring the rule moves out a pixel")
+    test.check(each, ringed.bits[usize((widget_area.y - 1) * wide + widget_area.x + 4)], "the ring is drawn")
+    --  Under the inversion the frame is paper, so a press shows.
+    selected := render(s, frame.state_selected, false, 8)
+    pressing := frame.state_selected | frame.state_pressed
+    pressed := render(s, pressing, false, 8)
+    test.check(each, not alike(selected, pressed), "a selected widget shows its press")
+    --  The rings lie outside the widget's area and the press inside it,
+    --  so the widget's size and its neighbours' places never change.
+    test.check(each, widget_area.x == 8 and widget_area.width == 24, "the area is the widget's own")
+    --  A full command list refuses, and says so.
+    frame.start(s, no_events, frame.instant(1))
+    _ = panel_draw(s, ident.root(), widget_area, busy)
+    test.check(each, not panel_draw(s, ident.root(), widget_area, busy), "a full list refuses")
+    frame.finish(s)
+    test.check(each, s.report.commands_refused > 0, "the refusal is counted")
+end test_rings_are_outset
+
+--  Whether the canvas has the focus rule `apart` pixels outside the
+--  widget's area, along its top, with paper just inside the rule.
+ruled_apart: (c: canvas, apart: i32) -> (yes: bool) =
+    x := widget_area.x + 4
+    rule := c.bits[usize((widget_area.y - apart) * wide + x)]
+    inside := c.bits[usize((widget_area.y - apart + 1) * wide + x)]
+    yes = rule and not inside
+end ruled_apart
+
+test_host_contrast: (inout each: test.case) -> none =
+    black: colour = (red: 0, green: 0, blue: 0)
+    white: colour = (red: 0xff, green: 0xff, blue: 0xff)
+    grey: colour = (red: 0x77, green: 0x77, blue: 0x77)
+    extreme := contrast(black, white)
+    test.check(each, extreme > 20.99 and extreme < 21.01, "black on white is 21:1")
+    test.check(each, contrast(white, black) == extreme, "the order of the two does not matter")
+    test.check(each, contrast(white, white) == 1.0, "a colour on itself is 1:1")
+    near := contrast(grey, white)
+    test.check(each, near > 4.47 and near < 4.48, "#777 on white is just under 4.5:1")
+    short := short_pairs(host_palette, host_pairs)
+    test.equal_u64(each, u64(short.count), 0)
+    test.equal_u64(each, u64(short.first), u64(lenof host_pairs))
+    for each_pair in host_pairs do
+        test.check(each, each_pair.least >= part_contrast, "no pair is held below 3:1")
+    end for
+    --  The controls: Mac OS 8's lavender highlight is too light to tell
+    --  a selected row from the surface, and #777 text falls short.
+    mut lavender := host_palette
+    lavender[7] = (red: 0xcc, green: 0xcc, blue: 0xff)
+    lavender[8] = black
+    light := short_pairs(lavender, host_pairs)
+    test.check(each, light.count >= 1, "a lavender highlight is caught")
+    test.equal_u64(each, u64(light.first), 9)
+    mut faint := host_palette
+    faint[1] = grey
+    dim := short_pairs(faint, host_pairs)
+    test.equal_u64(each, u64(dim.first), 0)
+    test.equal_u64(each, u64(lenof host_palette), u64(token_count))
+end test_host_contrast
+
+test_sizes_are_tokens: (inout each: test.case) -> none =
+    host := host_sizes(16)
+    test.equal_i64(each, i64(host.target_min), 24)
+    test.equal_i64(each, i64(host.focus_indicator), 2)
+    test.equal_i64(each, i64(host.reflow_width), 320)
+    test.equal_i64(each, i64(host.text_scale_max), 200)
+    test.check(each, host.spacing_label < host.spacing_group, "a label sits nearer its field than the next group")
+    test.check(each, host.scrollbar_thumb_min >= host.target_min, "a thumb is no smaller than a target")
+    least := host_sizes(1)
+    test.check(each, least.spacing_label < least.spacing_group, "even for a one pixel line")
+    larger := host_sizes(32)
+    test.check(each, larger.spacing_group == 32 and larger.spacing_label == 8, "spacing follows the measured line")
+    test.equal_i64(each, i64(larger.target_min), 24)
+    panel := panel_sizes(8, 128)
+    test.equal_i64(each, i64(panel.target_min), 0)
+    test.equal_i64(each, i64(panel.focus_indicator), 1)
+    test.equal_i64(each, i64(panel.default_ring), 1)
+    test.equal_i64(each, i64(panel.reflow_width), 128)
+    test.equal_i64(each, i64(panel.scrollbar_thumb_min), 0)
+    test.check(each, panel.spacing_label < panel.spacing_group, "on the panel too")
+    tiny := panel_sizes(2, 64)
+    test.check(each, tiny.spacing_label < tiny.spacing_group, "even with the smallest cells")
+end test_sizes_are_tokens

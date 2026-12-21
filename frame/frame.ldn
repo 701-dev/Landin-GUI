@@ -60,6 +60,14 @@ public state_focusable: states = states(1)
 public state_focused: states = states(2)
 public state_disabled: states = states(4)
 public state_checked: states = states(8)
+public state_selected: states = states(16)
+public state_pressed: states = states(32)
+public state_mixed: states = states(64)
+public state_expanded: states = states(128)
+public state_collapsed: states = states(256)
+public state_invalid: states = states(512)
+public state_read_only: states = states(1024)
+public state_default: states = states(2048)
 
 --- No position among the focusable widgets.
 public no_order: u32 = 0xffffffff

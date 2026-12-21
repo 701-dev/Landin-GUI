@@ -30,3 +30,8 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-107](decisions/D-107.md) | Keys reach focus as abstract actions the caller binds, and what focus does not use is delivered | yes |
 | [D-108](decisions/D-108.md) | Lost focus goes to the next sibling of the last frame, else the previous, else an ancestor, else the first stop | yes |
 | [D-109](decisions/D-109.md) | The last modal a frame declares gates focus and input, and holds what to give focus back to | yes |
+| [D-116](decisions/D-116.md) | Layout is written in logical terms and mirrored whole for right-to-left text | yes |
+| [D-117](decisions/D-117.md) | Layout is one arrangement over the caller's sizes and storage, and reports every cut | yes |
+| [D-118](decisions/D-118.md) | The caller measures text through functions it supplies with a state pointer | yes |
+| [D-119](decisions/D-119.md) | The host colours are neutral chrome with an accent and a highlight, held to WCAG 2.2 AA | yes |
+| [D-120](decisions/D-120.md) | On the panel each state has a channel of its own, drawn by a fixed geometry | yes |

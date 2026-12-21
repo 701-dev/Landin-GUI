@@ -1,0 +1,72 @@
+--  The boundary through which the caller measures text.  Text is the
+--  platform's where it has a text system (D-8): the library shapes,
+--  rasterizes and breaks no text, and asks the caller's functions how
+--  wide a run is, where it may be cut and how tall a line is (D-118,
+--  SPEC.md, "Measuring text").  A headless test gives functions of its
+--  own.
+import dev701/gui/layout
+
+--- A text style of the theme, by its number: the face, size and weight
+--- the platform's text system or the panel's glyph set gives it.
+public face: type = distinct u16
+
+public face_body: face = face(0)
+public face_label: face = face(1)
+public face_heading: face = face(2)
+public face_mono: face = face(3)
+
+--- A face's vertical metrics: above and below the baseline, and the
+--- distance from one line's baseline to the next.
+public metrics: type = struct
+    ascent: i32
+    descent: i32
+    height: i32
+end metrics
+
+--- The caller's text functions, each given `state` back.  `advance` is
+--- the width of `text` set in `style`.  `fit` is the number of leading
+--- bytes of `text` that end at a boundary the platform may cut at, a
+--- grapheme cluster's at least, and whose advance is at most `room`:
+--- zero when not even the first cluster fits.  `line` is the face's
+--- metrics.
+public measurer: type = struct
+    advance: (state: ptr u8, style: face, text: []u8) -> (width: i32)
+    fit: (state: ptr u8, style: face, text: []u8, room: i32) -> (bytes: usize)
+    line: (state: ptr u8, style: face) -> (measures: metrics)
+    state: ptr u8
+end measurer
+
+--- What a widget draws after text cut short: U+2026, the horizontal
+--- ellipsis, in UTF-8.
+public ellipsis: []u8 = "\xE2\x80\xA6"
+
+--- The size `text` takes set in `style`: its advance, and its face's
+--- line height.
+public extent: (m: measurer, style: face, text: []u8) -> (taken: layout.size) =
+    measures := m.line(m.state, style)
+    wide := m.advance(m.state, style, text)
+    taken = (width: wide, height: measures.height)
+end extent
+
+--- How much of `text` to draw in `room`: all of it when it fits, and
+--- `elided` false.  Otherwise `elided` is true and `shown` is the longest
+--- leading part `fit` allows in what the ellipsis leaves, zero when not
+--- even the ellipsis fits.  Elision is drawing only: the text itself,
+--- the widget's value and its accessible name stay whole.
+public elide: (m: measurer, style: face, text: []u8, room: i32)
+              -> (shown: usize, elided: bool) =
+    shown = lenof text
+    elided = false
+    whole := m.advance(m.state, style, text)
+    if whole <= room then
+        return
+    end if
+    elided = true
+    shown = 0
+    mark := m.advance(m.state, style, ellipsis)
+    if mark > room then
+        return
+    end if
+    taken := m.fit(m.state, style, text, room - mark)
+    shown = if taken < lenof text then taken else lenof text end if
+end elide

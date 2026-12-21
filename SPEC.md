@@ -332,3 +332,173 @@ holds. Focus is then repaired as [0360] says, so that it moves into a modal
 that opens; with a modal in effect and nothing focused, the first
 widget within it that can hold focus takes it. Pinned by
 `test_a_modal_gates_input` and `test_a_covered_modal_forgets_its_opener`.
+
+[0540] A widget's states are a set of flags, one each: `focusable`,
+`focused`, `disabled`, `checked`, `selected`, `pressed`, `mixed`,
+`expanded`, `collapsed`, `invalid`, `read_only` and `default`, the
+last for the default action, as `frame.state_focusable` and the rest
+name them. The same set goes into the accessibility snapshot and to the
+theme ([0510]). Pinned by `test_each_state_has_its_own_channel` in
+`theme/theme_test.ldn`.
+
+## Layout
+
+[0400] A layout is computed in logical terms, from the start of a line
+to its end and from the top down. Its rules name the text direction,
+`layout.left_to_right` or `layout.right_to_left`, and a right-to-left
+layout is the left-to-right one mirrored as a whole across the vertical
+centre line of its box: `layout.mirror(area, within)` is that
+reflection, and mirroring twice gives the area back. A widget draws its
+directional icons mirrored where `layout.mirrored` says so, which is in
+right-to-left text only (D-116). Pinned by
+`test_right_to_left_mirrors_the_layout` in `layout/layout_test.ldn`.
+
+[0410] `layout.arrange(box, rules, sizes, out)` places items, whose
+sizes the caller measured ([0460]), in order, one slot of `out` each.
+Items go along a line `gap` apart, and lines down the box `line_gap`
+apart, both measured between the items' boxes. A line is as tall as its
+tallest item, and its items sit at its top. A negative width or height
+is taken as zero. The arithmetic is over 64 bits, so no sizes overflow
+it, and a coordinate or extent past the range of `i32` is clamped to it.
+A layout depends on the box, the rules and the sizes alone: a widget's
+state never moves it or its neighbours, and the rings a theme draws
+outset ([0530]) are no part of an item's size (D-117). Pinned by
+`test_lines_align_to_start_and_end`, `test_reflow` and
+`test_large_sizes_are_reported_not_trapped`.
+
+[0420] Each line is aligned to its start, its end or its centre, as the
+rules' `align` says: `layout.align_start`, `layout.align_end` or
+`layout.align_centre`. Start is the left in left-to-right text and the
+right in right-to-left. A centred line's offset is half the room left,
+rounded toward the start, and a line wider than the box is aligned to
+its start. There is no left or right alignment. Pinned by
+`test_lines_align_to_start_and_end` and
+`test_right_to_left_mirrors_the_layout`.
+
+[0430] Reflow. With the rules' `wrap`, an item that would cross the
+box's end begins the next line, unless it is the first item of its
+line, which stays and is cut ([0440]); an item that ends at the box's
+end stays. So a narrower box gives more lines, a wider one fewer, and
+the order of the items is kept. Without `wrap` every item is on one
+line. Pinned by `test_reflow` and, with text measured at two sizes,
+`test_sizes_come_from_measurement` in `measure/measure_test.ldn`.
+
+[0440] Clipping. Each slot holds the item's area, where it would be
+drawn whole, its visible part inside the box, empty when none is, how
+much of it the box cuts (`layout.clip_none`, `clip_part` or
+`clip_all`) and its line, counting from zero. Pinned by
+`test_overflow_is_reported`.
+
+[0450] Overflow is reported, never silent (D-117). `arrange` returns
+how many items were placed, how many were refused because `out` was
+full, how many of the placed were cut by the box's edge and how many
+hidden outside it, the index of the first item not shown whole, the
+refused included, or `layout.no_item`, the number of lines, and the
+content's extent: its widest line and the height of its lines and the
+gaps between them. `layout.fits` is true of a report with nothing cut
+or refused. The items past the end of `out` are refused whole and
+change nothing before them. A widget whose content is cut shows that
+there is more, by a scroll bar, a page indicator, an ellipsis or a row
+cut at the edge. Pinned by `test_overflow_is_reported` and
+`test_full_storage_refuses`.
+
+## Measuring text
+
+[0460] The library measures no text itself (D-8, D-118). The caller
+gives a `measure.measurer`: the functions `advance`, the width of a run
+of text in a face, `fit`, the number of leading bytes of a run that end
+at a boundary the platform may cut at, a grapheme cluster's at least,
+and whose advance is at most a given width, and `line`, a face's
+ascent, descent and line height, together with a state pointer each is
+given back. A face is a text style of the theme, by its number:
+`measure.face_body`, `face_label`, `face_heading` and `face_mono`.
+`measure.extent` is the size a run takes: its advance and its face's
+line height. Sizes in a layout come from these measures, so a larger
+text scale gives larger items and the layout reflows. Pinned by
+`test_the_caller_measures_text` and `test_sizes_come_from_measurement`
+in `measure/measure_test.ldn`, over a stub measurer of the test's own.
+
+[0470] Elision. `measure.elide(m, face, text, room)` says how much of
+`text` to draw in `room`: all of it, with `elided` false, when its
+advance fits; otherwise `elided` is true, and the part shown is the
+longest leading part `fit` allows in what `measure.ellipsis`, U+2026,
+leaves, or nothing when not even the ellipsis fits. The cut is at a
+boundary the platform chose. Elision is drawing only: the text, the
+widget's value and its accessible name stay whole. Pinned by
+`test_elision_keeps_the_text_whole`.
+
+## Theme tokens
+
+[0480] A widget is drawn from tokens, never from fixed colours or sizes
+(D-10). A colour token is the number a drawing command carries ([0140]):
+`theme.token_surface`, `token_text`, `token_chrome`, `token_light`,
+`token_shadow`, `token_outline`, `token_accent`, `token_highlight`,
+`token_highlight_text`, `token_disabled` and `token_focus`, numbered
+from 0 to 10. Each profile has a table that gives every token its
+value: `theme.host_palette` an sRGB colour, `theme.panel_palette` one
+bit. Pinned by `test_host_contrast` and
+`test_each_state_has_its_own_channel` in `theme/theme_test.ldn`.
+
+[0490] The `host` colours are neutral chrome with two tokens of colour,
+after System 7, Mac OS 8 and BeOS: a white surface, black text,
+Platinum's grey chrome #DDDDDD with a white light and a #888888 shadow
+bevel, black outlines, a lavender accent #6666CC that also draws the
+focus ring, an indigo highlight #3B3B99 under white text, and #808080
+disabled text (D-119). `theme.contrast` is WCAG 2.2's contrast ratio of
+two colours over their relative luminance, and `theme.host_pairs` the
+pairs the host is held to: 4.5:1 for text on the surface, on the chrome
+and on the highlight, and 3:1 for the outline, the focus ring, the
+accent and the highlight against the surface and the chrome.
+`theme.short_pairs` counts the pairs of a palette that fall short, and
+the host's are none. Disabled text is exempt, as SC 1.4.3 exempts an
+inactive component. Pinned by `test_host_contrast`, whose controls, a
+lavender highlight and grey text, fall short.
+
+[0500] A size is a token each profile sets, none a constant of the
+library: the least pointer target, the focus indicator's and the default
+ring's thickness, the space between groups and between a label and its
+own field, a scroll bar thumb's least length, the width content reflows
+down to, and the largest text scale. `theme.host_sizes(line)` gives the
+`host`'s for a measured body line: a 24 pixel target, a ring of 2, a
+default ring of 3, a group space of a line, at least 2, and a label
+space of a quarter line, at least 1, a thumb of 24, reflow at 320 and
+text to 200 %. `theme.panel_sizes(cell, width)` gives the `panel`'s: no
+target and no dragged thumb, one pixel rings, a group space of half a
+glyph cell, at least 2, a label space of 1, reflow at the panel's width
+and text at 100 %. On both a label sits nearer its field than the next
+group. Pinned by `test_sizes_are_tokens`.
+
+[0510] On the `panel` each state is shown by a channel of its own, and
+`theme.panel_channel` gives it: focus a one pixel rule outside the
+widget; selection inversion; pressed the frame drawn inset; checked and
+mixed the glyph in the box; disabled the label's pattern; expanded and
+collapsed a disclosure glyph; invalid a marker glyph; read-only a field
+without its frame; the default action the default ring (D-120). No two
+states share a channel, and only selection inverts: the panel's
+highlight is ink and the text on it paper. Pinned by
+`test_each_state_has_its_own_channel`.
+
+[0520] `theme.panel_look(flags, boxed, glyph_height)` is a widget's look
+in its states: whether it is inverted, ruled, ringed, inset and framed,
+the glyph in its box (empty, a mark or a dash, for a widget with a box),
+its disclosure glyph (closed or open), its marker, and its label's
+style, sparse for disabled glyphs of 7 pixels or more and struck
+through below. Every combination of states a button, a check box, a
+field and a list row can take looks different from every other on one
+bit. Pinned by `test_states_are_distinct_on_one_bit`, which draws each
+combination at both glyph heights into a one bit canvas and finds no
+two alike, and holds a control, focus drawn as an inversion, to looking
+like selection.
+
+[0530] `theme.panel_draw` draws the parts of a look that are rectangles:
+the selection's inversion as a fill in the highlight; the frame at the
+widget's area or, pressed, a pixel inside it, and none for a read-only
+field, in the outline token, or on the inversion in the text on the
+highlight, so that a press shows under it; the default ring a pixel
+outside the area; and the focus rule two pixels outside, or three beside
+the default ring, so that a pixel of the surface always parts the rule
+from the frame and the ring. The rings are outset and change no size. A
+command that does not fit is refused as [0140] says, and `panel_draw`
+returns false. Pinned by `test_rings_are_outset`, which reads the pixels
+of a focused widget and of a focused default one, and shows a selected
+widget's press.

@@ -1,0 +1,179 @@
+--  refine test runs each test_ routine of this file.  Each arranges
+--  sizes given in the test into storage declared in it, with no window.
+import core/test
+import dev701/gui/frame
+
+box: (x: i32, y: i32, width: i32, height: i32) -> (area: frame.rect) =
+    area = (x: x, y: y, width: width, height: height)
+end box
+
+same: (a: frame.rect, b: frame.rect) -> (yes: bool) =
+    yes = a.x == b.x and a.y == b.y and a.width == b.width and a.height == b.height
+end same
+
+line_of: (way: direction, align: alignment, wrap: bool) -> (how: rules) =
+    how = (direction: way, align: align, wrap: wrap, gap: 4, line_gap: 2)
+end line_of
+
+test_lines_align_to_start_and_end: (inout each: test.case) -> none =
+    sizes: [2]size = [(width: 20, height: 10), (width: 30, height: 8)]
+    mut out: [2]slot = zeroed
+    area := box(0, 0, 100, 20)
+    start := arrange(area, line_of(left_to_right, align_start, false), sizes, out)
+    test.check(each, fits(start), "two items fit in one line")
+    test.equal_u64(each, u64(start.lines), 1)
+    test.check(each, same(out[0].area, box(0, 0, 20, 10)), "the first item is at the start")
+    test.check(each, same(out[1].area, box(24, 0, 30, 8)), "the second follows, the gap apart, at the line's top")
+    test.equal_i64(each, i64(start.width), 54)
+    test.equal_i64(each, i64(start.height), 10)
+    finish := arrange(area, line_of(left_to_right, align_end, false), sizes, out)
+    test.check(each, fits(finish), "the end alignment fits")
+    test.check(each, same(out[0].area, box(46, 0, 20, 10)), "the line ends at the box's end")
+    test.check(each, same(out[1].area, box(70, 0, 30, 8)), "the last item touches the end")
+    middle := arrange(area, line_of(left_to_right, align_centre, false), sizes, out)
+    test.check(each, fits(middle), "the centre alignment fits")
+    test.check(each, same(out[0].area, box(23, 0, 20, 10)), "the line is centred, rounded toward the start")
+    --  A box that does not start at the origin moves the whole layout.
+    _ = arrange(box(10, 5, 100, 20), line_of(left_to_right, align_start, false), sizes, out)
+    test.check(each, same(out[1].area, box(34, 5, 30, 8)), "the layout is placed in its box")
+end test_lines_align_to_start_and_end
+
+test_right_to_left_mirrors_the_layout: (inout each: test.case) -> none =
+    sizes: [3]size = [(width: 20, height: 10), (width: 30, height: 10),
+                      (width: 10, height: 6)]
+    mut forward: [3]slot = zeroed
+    mut backward: [3]slot = zeroed
+    area := box(5, 0, 100, 30)
+    test.check(each, mirrored(right_to_left) and not mirrored(left_to_right), "directional icons are mirrored for right-to-left only")
+    aligns: [3]alignment = [align_start, align_end, align_centre]
+    wraps: [2]bool = [false, true]
+    for align in aligns do
+        for wrap in wraps do
+            _ = arrange(box(5, 0, 50, 30), line_of(left_to_right, align, wrap), sizes, forward)
+            _ = arrange(box(5, 0, 50, 30), line_of(right_to_left, align, wrap), sizes, backward)
+            for index in usize(0)..<3 do
+                test.check(each, same(backward[index].area, mirror(forward[index].area, box(5, 0, 50, 30))), "right-to-left is the mirror image")
+                test.check(each, same(mirror(mirror(forward[index].area, area), area), forward[index].area), "mirroring twice gives the area back")
+                test.equal_u64(each, u64(backward[index].line), u64(forward[index].line))
+            end for
+        end for
+    end for
+    _ = arrange(area, line_of(right_to_left, align_start, false), sizes, backward)
+    test.check(each, same(backward[0].area, box(85, 0, 20, 10)), "the start is the right in right-to-left text")
+    test.check(each, same(backward[1].area, box(51, 0, 30, 10)), "the next item is to its left")
+    _ = arrange(area, line_of(right_to_left, align_end, false), sizes, backward)
+    test.check(each, same(backward[2].area, box(5, 0, 10, 6)), "the end is the left")
+end test_right_to_left_mirrors_the_layout
+
+test_reflow: (inout each: test.case) -> none =
+    sizes: [5]size = [(width: 30, height: 10), (width: 30, height: 12),
+                      (width: 30, height: 10), (width: 30, height: 10),
+                      (width: 30, height: 10)]
+    mut out: [5]slot = zeroed
+    how: rules = (direction: left_to_right, align: align_start, wrap: true, gap: 5, line_gap: 2)
+    wide := arrange(box(0, 0, 100, 100), how, sizes, out)
+    test.check(each, fits(wide), "everything fits")
+    test.equal_u64(each, u64(wide.lines), 2)
+    test.check(each, same(out[2].area, box(70, 0, 30, 10)), "an item that ends at the box's end stays on its line")
+    test.check(each, same(out[3].area, box(0, 14, 30, 10)), "the next line starts below the tallest item, the line gap apart")
+    test.equal_u64(each, u64(out[3].line), 1)
+    test.equal_i64(each, i64(wide.height), 24)
+    test.equal_i64(each, i64(wide.width), 100)
+    narrow := arrange(box(0, 0, 65, 100), how, sizes, out)
+    test.equal_u64(each, u64(narrow.lines), 3)
+    test.check(each, same(out[2].area, box(0, 14, 30, 10)), "a narrower box moves the third item down")
+    test.check(each, same(out[4].area, box(0, 26, 30, 10)), "the order is kept")
+    tightest := arrange(box(0, 0, 64, 100), how, sizes, out)
+    test.equal_u64(each, u64(tightest.lines), 5)
+    test.check(each, fits(tightest), "an item per line still fits")
+    --  Without wrapping, every item is on one line.
+    unwrapped: rules = (direction: left_to_right, align: align_start, wrap: false, gap: 5, line_gap: 2)
+    single := arrange(box(0, 0, 400, 100), unwrapped, sizes, out)
+    test.equal_u64(each, u64(single.lines), 1)
+    test.equal_i64(each, i64(single.width), 170)
+    --  An item wider than the box has a line of its own and is cut.
+    broad: [3]size = [(width: 10, height: 10), (width: 80, height: 10),
+                      (width: 10, height: -3)]
+    mut three: [3]slot = zeroed
+    cut := arrange(box(0, 0, 50, 100), how, broad, three)
+    test.equal_u64(each, u64(cut.lines), 3)
+    test.check(each, three[1].clipped == clip_part, "the wide item is cut at the box's end")
+    test.check(each, same(three[1].visible, box(0, 12, 50, 10)), "only its part inside the box is visible")
+    test.check(each, same(three[2].area, box(0, 24, 10, 0)), "a negative height is taken as zero")
+    test.equal_u64(each, u64(cut.first_cut), 1)
+end test_reflow
+
+test_overflow_is_reported: (inout each: test.case) -> none =
+    sizes: [3]size = [(width: 30, height: 10), (width: 30, height: 10),
+                      (width: 30, height: 10)]
+    mut out: [3]slot = zeroed
+    how: rules = (direction: left_to_right, align: align_start, wrap: true, gap: 5, line_gap: 0)
+    seen := arrange(box(0, 0, 50, 15), how, sizes, out)
+    test.check(each, not fits(seen), "what is cut is reported")
+    test.equal_u64(each, u64(seen.placed), 3)
+    test.equal_u64(each, u64(seen.partial), 1)
+    test.equal_u64(each, u64(seen.hidden), 1)
+    test.equal_u64(each, u64(seen.first_cut), 1)
+    test.equal_i64(each, i64(seen.height), 30)
+    test.check(each, out[0].clipped == clip_none, "the first line is whole")
+    test.check(each, out[1].clipped == clip_part, "the second is cut by the bottom edge")
+    test.check(each, same(out[1].visible, box(0, 10, 30, 5)), "its visible part ends at the edge")
+    test.check(each, same(out[1].area, box(0, 10, 30, 10)), "its area is where it would be whole")
+    test.check(each, out[2].clipped == clip_all, "the third is hidden")
+    test.equal_i64(each, i64(out[2].visible.width * out[2].visible.height), 0)
+    --  Along the line as well, and from the end in right-to-left text.
+    across: rules = (direction: right_to_left, align: align_start, wrap: false, gap: 5, line_gap: 0)
+    side := arrange(box(0, 0, 50, 15), across, sizes, out)
+    test.equal_u64(each, u64(side.partial), 1)
+    test.equal_u64(each, u64(side.hidden), 1)
+    test.check(each, same(out[1].visible, box(0, 0, 15, 10)), "right-to-left text is cut at the left")
+    test.equal_i64(each, i64(side.width), 100)
+    roomy := arrange(box(0, 0, 200, 15), across, sizes, out)
+    test.check(each, fits(roomy), "a box that holds everything cuts nothing")
+    test.equal_u64(each, u64(roomy.first_cut), u64(no_item))
+end test_overflow_is_reported
+
+test_full_storage_refuses: (inout each: test.case) -> none =
+    sizes: [3]size = [(width: 20, height: 10), (width: 20, height: 10),
+                      (width: 20, height: 10)]
+    mut all: [3]slot = zeroed
+    mut two: [2]slot = zeroed
+    how: rules = (direction: left_to_right, align: align_start, wrap: true, gap: 4, line_gap: 0)
+    whole := arrange(box(0, 0, 100, 40), how, sizes, all)
+    short := arrange(box(0, 0, 100, 40), how, sizes, two)
+    test.check(each, fits(whole), "three slots hold three items")
+    test.check(each, not fits(short), "two slots refuse the third item")
+    test.equal_u64(each, u64(short.placed), 2)
+    test.equal_u64(each, u64(short.refused), 1)
+    test.equal_u64(each, u64(short.first_cut), 2)
+    test.check(each, same(two[0].area, all[0].area) and same(two[1].area, all[1].area), "the items before it are placed as they would be")
+    mut empty: [0]slot = zeroed
+    nothing := arrange(box(0, 0, 100, 40), how, sizes, empty)
+    test.equal_u64(each, u64(nothing.refused), 3)
+    test.equal_u64(each, u64(nothing.first_cut), 0)
+    test.equal_u64(each, u64(nothing.lines), 0)
+end test_full_storage_refuses
+
+test_large_sizes_are_reported_not_trapped: (inout each: test.case) -> none =
+    mut out: [2]slot = zeroed
+    huge: [2]size = [(width: 10, height: 10), (width: 65536, height: 65536)]
+    flat: rules = (direction: left_to_right, align: align_start, wrap: false, gap: 4, line_gap: 0)
+    beside := arrange(box(0, 0, 10, 10), flat, huge, out)
+    test.equal_u64(each, u64(beside.hidden), 1)
+    test.check(each, out[1].clipped == clip_all, "an item past the box's end is hidden")
+    test.check(each, same(out[1].area, box(14, 0, 65536, 65536)), "its area is where it would be")
+    test.equal_i64(each, i64(beside.width), 65550)
+    long: [2]size = [(width: 10, height: 10), (width: 2147483640, height: 1)]
+    wrapping: rules = (direction: left_to_right, align: align_start, wrap: true, gap: 4, line_gap: 2)
+    below := arrange(box(0, 0, 10, 30), wrapping, long, out)
+    test.equal_u64(each, u64(below.lines), 2)
+    test.check(each, out[1].clipped == clip_part, "the long item wraps and is cut")
+    test.check(each, same(out[1].visible, box(0, 12, 10, 1)), "its visible part is the box's width")
+    test.equal_i64(each, i64(below.width), 2147483640)
+    test.equal_i64(each, i64(below.height), 13)
+    --  A coordinate past i32's range is clamped, not trapped.
+    far: rules = (direction: left_to_right, align: align_start, wrap: false, gap: 0, line_gap: 0)
+    past := arrange(box(0, 0, 10, 10), far, long, out)
+    test.equal_i64(each, i64(past.width), 2147483647)
+    test.check(each, out[1].clipped == clip_all, "an item past the range is still reported hidden")
+end test_large_sizes_are_reported_not_trapped
