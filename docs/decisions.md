@@ -26,3 +26,8 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-97](decisions/D-97.md) | The accessibility snapshot is built in a second buffer and shown when the frame finishes | yes |
 | [D-98](decisions/D-98.md) | A record of the store is retired after a number of absent frames the caller chooses | yes |
 | [D-99](decisions/D-99.md) | A frame's time never goes back, the earliest wake stands, and the first request of a kind stands | yes |
+| [D-116](decisions/D-116.md) | Layout is written in logical terms and mirrored whole for right-to-left text | yes |
+| [D-117](decisions/D-117.md) | Layout is one arrangement over the caller's sizes and storage, and reports every cut | yes |
+| [D-118](decisions/D-118.md) | The caller measures text through functions it supplies with a state pointer | yes |
+| [D-119](decisions/D-119.md) | The host colours are neutral chrome with an accent and a highlight, held to WCAG 2.2 AA | yes |
+| [D-120](decisions/D-120.md) | On the panel each state has a channel of its own, drawn by a fixed geometry | yes |

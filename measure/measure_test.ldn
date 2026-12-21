@@ -1,0 +1,123 @@
+--  refine test runs each test_ routine of this file.  The text system is
+--  a stub of the test's own (D-118): every grapheme cluster, taken here
+--  as a UTF-8 lead byte and its continuation bytes, is one cell wide,
+--  the cell's width read through the state pointer the measurer
+--  carries, and a heading's cells two pixels wider.
+import core/test
+import dev701/gui/frame
+import dev701/gui/layout
+
+lead: (byte: u8) -> (yes: bool) =
+    yes = byte & 0xc0 <> 0x80
+end lead
+
+cell_of: (state: ptr u8, style: face) -> (wide: i32) =
+    wide = i32(state.val)
+    if style == face_heading then
+        wide = wide + 2
+    end if
+end cell_of
+
+stub_advance: (state: ptr u8, style: face, text: []u8) -> (width: i32) =
+    width = 0
+    for byte in text do
+        if lead(byte) then
+            width = width + cell_of(state, style)
+        end if
+    end for
+end stub_advance
+
+stub_fit: (state: ptr u8, style: face, text: []u8, room: i32) -> (bytes: usize) =
+    bytes = 0
+    mut used := i32(0)
+    mut at := usize(0)
+    while at < lenof text do
+        mut next := at + 1
+        while next < lenof text and not lead(text[next]) do
+            next = next + 1
+        end while
+        used = used + cell_of(state, style)
+        if used > room then
+            return
+        end if
+        bytes = next
+        at = next
+    end while
+end stub_fit
+
+stub_line: (state: ptr u8, style: face) -> (measures: metrics) =
+    high := i32(state.val) + 4
+    measures = (ascent: high - 3, descent: 3, height: high)
+end stub_line
+
+stub: (cell: ptr u8) -> (m: measurer from cell) =
+    m = (advance: stub_advance, fit: stub_fit, line: stub_line, state: cell)
+end stub
+
+test_the_caller_measures_text: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    m := stub(addr cell)
+    body := extent(m, face_body, "Send")
+    test.equal_i64(each, i64(body.width), 24)
+    test.equal_i64(each, i64(body.height), 10)
+    heading := extent(m, face_heading, "Send")
+    test.equal_i64(each, i64(heading.width), 32)
+    accented := extent(m, face_body, "caf\xC3\xA9")
+    test.equal_i64(each, i64(accented.width), 24)
+    test.equal_i64(each, i64(m.advance(m.state, face_body, ellipsis)), 6)
+    --  The state the measurer carries is the caller's: a larger text
+    --  size measures larger.
+    cell = 12
+    larger := extent(m, face_body, "Send")
+    test.equal_i64(each, i64(larger.width), 48)
+    test.equal_i64(each, i64(larger.height), 16)
+end test_the_caller_measures_text
+
+test_elision_keeps_the_text_whole: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    m := stub(addr cell)
+    text: []u8 = "Hello, world"
+    all := elide(m, face_body, text, 72)
+    test.equal_u64(each, u64(all.shown), 12)
+    test.check(each, not all.elided, "text that fits is not elided")
+    part := elide(m, face_body, text, 40)
+    test.check(each, part.elided, "text that does not fit is elided")
+    test.equal_u64(each, u64(part.shown), 5)
+    test.equal_bytes(each, text, "Hello, world")
+    nothing := elide(m, face_body, text, 5)
+    test.check(each, nothing.elided and nothing.shown == 0, "nothing is shown where not even the ellipsis fits")
+    --  The cut is the platform's, at a cluster boundary: the two bytes
+    --  of the i with diaeresis are kept together.
+    naive: []u8 = "na\xC3\xAFve!"
+    three := elide(m, face_body, naive, 24)
+    test.equal_u64(each, u64(three.shown), 4)
+    two := elide(m, face_body, naive, 18)
+    test.equal_u64(each, u64(two.shown), 2)
+end test_elision_keeps_the_text_whole
+
+test_sizes_come_from_measurement: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    m := stub(addr cell)
+    labels: [3][]u8 = ["Name", "Age", "City"]
+    mut sizes: [3]layout.size = zeroed
+    mut out: [3]layout.slot = zeroed
+    how: layout.rules = (direction: layout.left_to_right, align: layout.align_start,
+                         wrap: true, gap: 4, line_gap: 2)
+    area: frame.rect = (x: 0, y: 0, width: 128, height: 64)
+    for label, index in labels do
+        sizes[index] = extent(m, face_label, label)
+    end for
+    small := layout.arrange(area, how, sizes, out)
+    test.equal_u64(each, u64(small.lines), 1)
+    test.check(each, layout.fits(small), "three labels fit on one line")
+    --  The text scale doubled: the same labels measure wider, and the
+    --  layout reflows rather than cutting them.
+    cell = 12
+    for label, index in labels do
+        sizes[index] = extent(m, face_label, label)
+    end for
+    scaled := layout.arrange(area, how, sizes, out)
+    test.equal_u64(each, u64(scaled.lines), 2)
+    test.check(each, layout.fits(scaled), "the scaled labels still fit, on two lines")
+    test.equal_i64(each, i64(out[2].area.y), 18)
+end test_sizes_come_from_measurement

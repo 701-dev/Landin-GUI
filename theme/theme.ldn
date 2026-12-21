@@ -1,0 +1,341 @@
+--  The theme's tokens.  A widget is drawn from named tokens, never from
+--  fixed colours or sizes (D-10): a colour token is a number the
+--  drawing commands carry, which each profile's table turns into a
+--  colour, and a size token is a value each profile sets from what it
+--  measured.  The `host` profile's colours are neutral grey chrome with
+--  two tokens of colour, after System 7, Mac OS 8 and BeOS, held to
+--  WCAG 2.2's AA contrast (D-119); the `panel` profile's are one bit,
+--  and its state table gives every state a channel of its own (D-120,
+--  SPEC.md, "Theme tokens").
+import core/math
+import dev701/gui/frame
+import dev701/gui/ident
+
+--- The colour tokens, by their number in `frame.token`.
+public token_surface: frame.token = frame.token(0)
+public token_text: frame.token = frame.token(1)
+public token_chrome: frame.token = frame.token(2)
+public token_light: frame.token = frame.token(3)
+public token_shadow: frame.token = frame.token(4)
+public token_outline: frame.token = frame.token(5)
+public token_accent: frame.token = frame.token(6)
+public token_highlight: frame.token = frame.token(7)
+public token_highlight_text: frame.token = frame.token(8)
+public token_disabled: frame.token = frame.token(9)
+public token_focus: frame.token = frame.token(10)
+
+--- How many colour tokens there are.
+public token_count: usize = 11
+
+--- A colour in sRGB, eight bits a channel.
+public colour: type = struct
+    red: u8
+    green: u8
+    blue: u8
+end colour
+
+--- The `host` profile's colours, by token: white surface, black text,
+--- Platinum's grey chrome with its light and shadow bevel, black
+--- outlines, a lavender accent that also draws the focus ring, a deep
+--- indigo highlight under white text, and grey disabled text.
+public host_palette: [11]colour = [
+    (red: 0xff, green: 0xff, blue: 0xff),
+    (red: 0x00, green: 0x00, blue: 0x00),
+    (red: 0xdd, green: 0xdd, blue: 0xdd),
+    (red: 0xff, green: 0xff, blue: 0xff),
+    (red: 0x88, green: 0x88, blue: 0x88),
+    (red: 0x00, green: 0x00, blue: 0x00),
+    (red: 0x66, green: 0x66, blue: 0xcc),
+    (red: 0x3b, green: 0x3b, blue: 0x99),
+    (red: 0xff, green: 0xff, blue: 0xff),
+    (red: 0x80, green: 0x80, blue: 0x80),
+    (red: 0x66, green: 0x66, blue: 0xcc)]
+
+--- A pair of tokens that are drawn one on the other, and the least
+--- contrast ratio between them.
+public pair: type = struct
+    fore: frame.token
+    back: frame.token
+    least: f64
+end pair
+
+--- What WCAG 2.2 asks at AA: text 4.5:1 (SC 1.4.3), the parts that
+--- identify a component and its states 3:1 (SC 1.4.11).
+public text_contrast: f64 = 4.5
+public part_contrast: f64 = 3.0
+
+--- The pairs the `host` profile is held to: text on the surface, on the
+--- chrome and on the highlight; outlines, the focus ring and the accent
+--- on the surface and on the chrome; and the highlight against the
+--- surface, which tells a selected row from one that is not.  Disabled
+--- text is exempt, as SC 1.4.3 exempts inactive components; the bevel's
+--- light and shadow are decoration, and the outline identifies the part.
+public host_pairs: [11]pair = [
+    (fore: token_text, back: token_surface, least: text_contrast),
+    (fore: token_text, back: token_chrome, least: text_contrast),
+    (fore: token_highlight_text, back: token_highlight, least: text_contrast),
+    (fore: token_outline, back: token_surface, least: part_contrast),
+    (fore: token_outline, back: token_chrome, least: part_contrast),
+    (fore: token_focus, back: token_surface, least: part_contrast),
+    (fore: token_focus, back: token_chrome, least: part_contrast),
+    (fore: token_accent, back: token_surface, least: part_contrast),
+    (fore: token_accent, back: token_chrome, least: part_contrast),
+    (fore: token_highlight, back: token_surface, least: part_contrast),
+    (fore: token_highlight, back: token_chrome, least: part_contrast)]
+
+--- The colour a palette gives a token.
+public colour_of: (palette: []colour, which: frame.token) -> (given: colour) =
+    given = palette[usize(u16(which))]
+end colour_of
+
+--- A colour's relative luminance, as WCAG 2.2 defines it: each channel
+--- taken out of sRGB's transfer curve, then weighted 0.2126, 0.7152 and
+--- 0.0722.
+public luminance: (shade: colour) -> (relative: f64) =
+    relative = 0.2126 * linear(shade.red) + 0.7152 * linear(shade.green) +
+               0.0722 * linear(shade.blue)
+end luminance
+
+curve: f64 = 2.4
+
+linear: (value: u8) -> (light: f64) =
+    c := f64(value) / 255.0
+    light = if c <= 0.04045 then c / 12.92 else math.pow((c + 0.055) / 1.055, curve) end if
+end linear
+
+--- The contrast ratio of two colours, from 1 for equal ones to 21 for
+--- black and white, whichever is the lighter.
+public contrast: (a: colour, b: colour) -> (ratio: f64) =
+    la := luminance(a)
+    lb := luminance(b)
+    ratio = if la > lb then (la + 0.05) / (lb + 0.05) else (lb + 0.05) / (la + 0.05) end if
+end contrast
+
+--- The number of `pairs` whose contrast in `palette` is below their
+--- least, and the index of the first of them, or the number of pairs.
+public short_pairs: (palette: []colour, pairs: []pair) -> (count: usize, first: usize) =
+    count = 0
+    first = lenof pairs
+    for each, index in pairs do
+        seen := contrast(colour_of(palette, each.fore), colour_of(palette, each.back))
+        if seen < each.least then
+            if count == 0 then
+                first = index
+            end if
+            count = count + 1
+        end if
+    end for
+end short_pairs
+
+--- The `panel` profile's colours, by token: true for ink, a lit pixel,
+--- and false for paper.  Text, outlines, the shadow, the accent, the
+--- focus rule, disabled text and the highlight are ink; the surface,
+--- the chrome, its light and the text on the highlight are paper, so
+--- that a selected row is inverted.
+public panel_palette: [11]bool = [false, true, false, false, true, true, true,
+                                  true, false, true, true]
+
+--- The bit the `panel` profile gives a token.
+public panel_ink: (which: frame.token) -> (ink: bool) =
+    ink = panel_palette[usize(u16(which))]
+end panel_ink
+
+--- The size tokens.  None is a constant of the library: each profile
+--- sets them, from what it measured where the source's value was in
+--- CSS pixels for a screen of about 96 pixels per inch.  `target_min`
+--- is a pointer target's least side, zero where there is no pointer;
+--- `focus_indicator` the focus ring's thickness; `default_ring` the
+--- default button's ring's; `spacing_group` the space between groups
+--- of controls and `spacing_label` between a label and its own field,
+--- the smaller, so that a label sits nearer its field than anything
+--- else; `scrollbar_thumb_min` a scroll bar thumb's least length, zero
+--- where none is dragged; `reflow_width` the width down to which
+--- content reflows rather than scrolling sideways; and
+--- `text_scale_max` the largest text scale, in percent.
+public sizes: type = struct
+    target_min: i32
+    focus_indicator: i32
+    default_ring: i32
+    spacing_group: i32
+    spacing_label: i32
+    scrollbar_thumb_min: i32
+    reflow_width: i32
+    text_scale_max: i32
+end sizes
+
+--- The `host` profile's sizes, for a body text line `line` pixels
+--- high as the platform measured it: WCAG 2.2's 24 pixel target (SC
+--- 2.5.8), a ring of 2 (SC 2.4.13), System 7's default ring of 3, a
+--- group space of one line and a label space of a quarter line, at
+--- least one pixel, a thumb no shorter than a target, reflow at 320
+--- (SC 1.4.10) and text to 200 % (SC 1.4.4).
+public host_sizes: (line: i32) -> (given: sizes) =
+    given = (target_min: 24, focus_indicator: 2, default_ring: 3,
+             spacing_group: line, spacing_label: larger(line / 4, 1),
+             scrollbar_thumb_min: 24, reflow_width: 320, text_scale_max: 200)
+end host_sizes
+
+--- The `panel` profile's sizes, for glyphs in cells `cell` pixels high
+--- on a display `width` pixels wide: no pointer target and no dragged
+--- thumb, one pixel rings, a group space of half a cell and a label
+--- space of one pixel, reflow at the panel's width and text at the
+--- glyph set's one size.
+public panel_sizes: (cell: i32, width: i32) -> (given: sizes) =
+    given = (target_min: 0, focus_indicator: 1, default_ring: 1,
+             spacing_group: larger(cell / 2, 2), spacing_label: 1,
+             scrollbar_thumb_min: 0, reflow_width: width, text_scale_max: 100)
+end panel_sizes
+
+--- The visual channels of the `panel` profile, a set of flags.
+public channel: type = distinct u16
+
+public channel_rule: channel = channel(1)
+public channel_inversion: channel = channel(2)
+public channel_inset: channel = channel(4)
+public channel_box: channel = channel(8)
+public channel_pattern: channel = channel(16)
+public channel_disclosure: channel = channel(32)
+public channel_marker: channel = channel(64)
+public channel_unframed: channel = channel(128)
+public channel_ring: channel = channel(256)
+
+--- The channel that shows `state` on the `panel`: focus a one pixel
+--- rule around the widget, outset; selection inversion, and nothing
+--- else is inverted; pressed the frame drawn inset by a pixel; checked
+--- and mixed the glyph in the box; disabled the label's pattern;
+--- expanded and collapsed a disclosure glyph; invalid a marker glyph;
+--- read-only a field drawn without its frame; the default action the
+--- default ring.  Each state's own, and no channel for a state that has
+--- none on the panel or for a set of several states.
+public panel_channel: (state: frame.states) -> (shown: channel) =
+    shown = channel(0)
+    if state == frame.state_focused then
+        shown = channel_rule
+    elsif state == frame.state_selected then
+        shown = channel_inversion
+    elsif state == frame.state_pressed then
+        shown = channel_inset
+    elsif state == frame.state_checked or state == frame.state_mixed then
+        shown = channel_box
+    elsif state == frame.state_disabled then
+        shown = channel_pattern
+    elsif state == frame.state_expanded or state == frame.state_collapsed then
+        shown = channel_disclosure
+    elsif state == frame.state_invalid then
+        shown = channel_marker
+    elsif state == frame.state_read_only then
+        shown = channel_unframed
+    elsif state == frame.state_default then
+        shown = channel_ring
+    end if
+end panel_channel
+
+--- A glyph the widget draws from the panel's glyph set: none, a box
+--- empty, with a mark or with a dash, and a disclosure closed or open.
+public glyph: type = distinct u8
+
+public glyph_none: glyph = glyph(0)
+public glyph_box_empty: glyph = glyph(1)
+public glyph_box_mark: glyph = glyph(2)
+public glyph_box_dash: glyph = glyph(3)
+public glyph_closed: glyph = glyph(4)
+public glyph_open: glyph = glyph(5)
+
+--- How a label's glyphs are drawn: whole, in a sparse pattern, or
+--- struck through.
+public label_style: type = distinct u8
+
+public label_plain: label_style = label_style(0)
+public label_sparse: label_style = label_style(1)
+public label_struck: label_style = label_style(2)
+
+--- The glyph height from which a disabled label is drawn in a sparse
+--- pattern; below it the pattern would make the glyphs illegible, and
+--- the label is struck through instead.
+public sparse_from: i32 = 7
+
+--- How the `panel` draws a widget in its states.  `inverted`, `rule`,
+--- `ring`, `inset` and `framed` are drawn by `panel_draw`; `box`,
+--- `disclosure`, `marker` and `label` say what the widget draws with
+--- its glyphs.
+public look: type = struct
+    inverted: bool
+    rule: bool
+    ring: bool
+    inset: bool
+    framed: bool
+    box: glyph
+    disclosure: glyph
+    marker: bool
+    label: label_style
+end look
+
+--- The `panel`'s look of a widget with the states `flags`: `boxed` for
+--- one with a check box, which is drawn empty when neither checked nor
+--- mixed, and `glyph_height` the height of its label's glyphs.
+public panel_look: (flags: frame.states, boxed: bool, glyph_height: i32) -> (seen: look) =
+    seen = (inverted: has(flags, frame.state_selected),
+            rule: has(flags, frame.state_focused),
+            ring: has(flags, frame.state_default),
+            inset: has(flags, frame.state_pressed),
+            framed: not has(flags, frame.state_read_only),
+            box: glyph_none, disclosure: glyph_none,
+            marker: has(flags, frame.state_invalid), label: label_plain)
+    if boxed then
+        seen.box = glyph_box_empty
+        if has(flags, frame.state_checked) then
+            seen.box = glyph_box_mark
+        elsif has(flags, frame.state_mixed) then
+            seen.box = glyph_box_dash
+        end if
+    end if
+    if has(flags, frame.state_expanded) then
+        seen.disclosure = glyph_open
+    elsif has(flags, frame.state_collapsed) then
+        seen.disclosure = glyph_closed
+    end if
+    if has(flags, frame.state_disabled) then
+        seen.label = if glyph_height >= sparse_from then label_sparse else label_struck end if
+    end if
+end panel_look
+
+--- Draw the parts of `seen` that are rectangles for the widget `which`
+--- in `area`: the selection's inversion, filled in the highlight; the
+--- frame in the outline token, at the area or a pixel inside it when
+--- pressed, and none when the widget is unframed; the default ring a
+--- pixel outside the area; and the focus rule two pixels outside, so
+--- a pixel of the surface parts the two.  The rings are outset and
+--- change no size and no neighbour's place.  False when a command was
+--- refused.
+public panel_draw: (inout s: frame.session, which: ident.id, area: frame.rect,
+                    seen: look) -> (drawn: bool) =
+    drawn = true
+    if seen.inverted then
+        drawn = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: token_highlight))) and drawn
+    end if
+    if seen.framed then
+        edge := if seen.inset then grow(area, -1) else area end if
+        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: token_outline))) and drawn
+    end if
+    if seen.ring then
+        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 1), colour: token_outline))) and drawn
+    end if
+    if seen.rule then
+        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 2), colour: token_focus))) and drawn
+    end if
+end panel_draw
+
+--- `area` grown by `by` pixels on every side, or shrunk for a negative
+--- `by`.
+public grow: (area: frame.rect, by: i32) -> (grown: frame.rect) =
+    grown = (x: area.x - by, y: area.y - by, width: area.width + 2 * by,
+             height: area.height + 2 * by)
+end grow
+
+has: (flags: frame.states, state: frame.states) -> (yes: bool) =
+    yes = flags & state == state
+end has
+
+larger: (a: i32, b: i32) -> (most: i32) =
+    most = if a > b then a else b end if
+end larger

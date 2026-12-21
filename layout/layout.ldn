@@ -1,0 +1,204 @@
+--  Bounded layout.  A layout is written once in logical terms, from the
+--  start of a line to its end and from the top down, and mirrored as a
+--  whole for right-to-left text (D-116).  `arrange` places items whose
+--  sizes the caller measured into storage the caller supplies, lines
+--  them up and wraps them, and reports what it cut or could not hold;
+--  nothing is cut in silence (D-117, SPEC.md, "Layout").
+import dev701/gui/frame
+
+--- The direction of the text a layout is for.
+public direction: type = distinct u8
+
+public left_to_right: direction = direction(0)
+public right_to_left: direction = direction(1)
+
+--- Where a line sits on its inline axis: at the start of the line, at
+--- its end, or in the middle.  Start is the left in left-to-right text
+--- and the right in right-to-left.
+public alignment: type = distinct u8
+
+public align_start: alignment = alignment(0)
+public align_end: alignment = alignment(1)
+public align_centre: alignment = alignment(2)
+
+--- An item's measured size, in the target's pixels.
+public size: type = struct
+    width: i32
+    height: i32
+end size
+
+--- How `arrange` places items: the text direction, each line's
+--- alignment, whether an item that would cross the box's end begins a
+--- new line, and the space between items on a line and between lines,
+--- each measured between the items' boxes.
+public rules: type = struct
+    direction: direction
+    align: alignment
+    wrap: bool
+    gap: i32
+    line_gap: i32
+end rules
+
+--- How much of an item the box shows: all of it, part of it, or none.
+public clip: type = distinct u8
+
+public clip_none: clip = clip(0)
+public clip_part: clip = clip(1)
+public clip_all: clip = clip(2)
+
+--- One placed item: its area, where it would be drawn whole; the part
+--- of it inside the box, empty when none is; how much was cut; and the
+--- line it is on, counting from zero.
+public slot: type = struct
+    area: frame.rect
+    visible: frame.rect
+    clipped: clip
+    line: u32
+end slot
+
+--- No item: `first_cut` when nothing was cut.
+public no_item: u32 = 0xffffffff
+
+--- What `arrange` did.  `placed` items have a slot and `refused` ones,
+--- past the end of the caller's storage, have none.  Of the placed,
+--- `partial` are cut by the box's edge and `hidden` lie wholly outside
+--- it; `first_cut` is the index of the first item not shown whole,
+--- refused ones included, or `no_item`.  `width` and `height` are the
+--- content's extent: its widest line, and its lines with the gaps
+--- between them, which a scroll bar or a page indicator shows against
+--- the box's.
+public overflow: type = struct
+    placed: u32
+    refused: u32
+    partial: u32
+    hidden: u32
+    first_cut: u32
+    lines: u32
+    width: i32
+    height: i32
+end overflow
+
+--- The rectangle `area` reflected across the vertical centre line of
+--- `within`: the hook by which a layout made for left-to-right text is
+--- turned into the one for right-to-left.  Mirroring twice gives the
+--- rectangle back.
+public mirror: (area: frame.rect, within: frame.rect) -> (turned: frame.rect) =
+    turned = (x: within.x + within.width - (area.x - within.x) - area.width,
+              y: area.y, width: area.width, height: area.height)
+end mirror
+
+--- Whether a widget draws a directional icon (an arrow, a disclosure
+--- triangle, a progress that fills from the start) mirrored.
+public mirrored: (way: direction) -> (yes: bool) =
+    yes = way == right_to_left
+end mirrored
+
+--- The part of `area` inside `box`, with no width or height when they
+--- do not meet.
+public intersect: (area: frame.rect, box: frame.rect) -> (common: frame.rect) =
+    left := larger(area.x, box.x)
+    top := larger(area.y, box.y)
+    right := smaller(area.x + area.width, box.x + box.width)
+    bottom := smaller(area.y + area.height, box.y + box.height)
+    common = (x: left, y: top, width: larger(right - left, 0),
+              height: larger(bottom - top, 0))
+end intersect
+
+--- Whether `arrange` showed every item whole and refused none.
+public fits: (seen: overflow) -> (yes: bool) =
+    yes = seen.refused == 0 and seen.partial == 0 and seen.hidden == 0
+end fits
+
+--- Place the items whose sizes are `sizes` in `box`, in order, into
+--- `out`, one slot each.  Items go along a line, `gap` apart, and a
+--- line is as tall as its tallest item, its items at its top; lines go
+--- down the box, `line_gap` apart.  With `wrap`, an item that would
+--- cross the box's end begins the next line, unless it is the first of
+--- its line.  Each line is aligned as `align` says; a line wider than
+--- the box is aligned to its start.  For right-to-left text the whole
+--- layout is mirrored in the box.  Items past the end of `out` are
+--- refused and counted, and change nothing before them.  A negative
+--- width or height is taken as zero.
+public arrange: (box: frame.rect, how: rules, sizes: []size, out: []mut slot)
+                -> (result: overflow) =
+    count := smaller_usize(lenof sizes, lenof out)
+    result = (placed: u32(count), refused: u32(lenof sizes - count),
+              partial: 0, hidden: 0, first_cut: no_item, lines: 0,
+              width: 0, height: 0)
+    gap := larger(how.gap, 0)
+    line_gap := larger(how.line_gap, 0)
+    mut first := usize(0)
+    mut top := i32(0)
+    while first < count do
+        mut last := first
+        mut run := i32(0)
+        mut tall := i32(0)
+        while last < count do
+            item := measured(sizes[last])
+            next := if last == first then item.width else run + gap + item.width end if
+            if how.wrap and last > first and next > box.width then
+                break
+            end if
+            run = next
+            tall = larger(tall, item.height)
+            last = last + 1
+        end while
+        room := box.width - run
+        mut at := i32(0)
+        if room > 0 and how.align == align_end then
+            at = room
+        elsif room > 0 and how.align == align_centre then
+            at = room / 2
+        end if
+        for index in first..<last do
+            item := measured(sizes[index])
+            logical: frame.rect = (x: box.x + at, y: box.y + top, width: item.width,
+                                   height: item.height)
+            area := if how.direction == right_to_left then mirror(logical, box) else logical end if
+            seen := intersect(area, box)
+            mut clipped := clip_none
+            if seen.width * seen.height == 0 and item.width * item.height > 0 then
+                clipped = clip_all
+            elsif seen.width < item.width or seen.height < item.height then
+                clipped = clip_part
+            end if
+            if clipped == clip_all then
+                result.hidden = result.hidden + 1
+            elsif clipped == clip_part then
+                result.partial = result.partial + 1
+            end if
+            if clipped <> clip_none and result.first_cut == no_item then
+                result.first_cut = u32(index)
+            end if
+            out[index] = (area: area, visible: seen, clipped: clipped,
+                          line: result.lines)
+            at = at + item.width + gap
+        end for
+        result.width = larger(result.width, run)
+        result.lines = result.lines + 1
+        top = top + tall + line_gap
+        first = last
+    end while
+    if result.lines > 0 then
+        result.height = top - line_gap
+    end if
+    if result.first_cut == no_item and result.refused > 0 then
+        result.first_cut = u32(count)
+    end if
+end arrange
+
+measured: (item: size) -> (taken: size) =
+    taken = (width: larger(item.width, 0), height: larger(item.height, 0))
+end measured
+
+larger: (a: i32, b: i32) -> (most: i32) =
+    most = if a > b then a else b end if
+end larger
+
+smaller: (a: i32, b: i32) -> (least: i32) =
+    least = if a < b then a else b end if
+end smaller
+
+smaller_usize: (a: usize, b: usize) -> (least: usize) =
+    least = if a < b then a else b end if
+end smaller_usize

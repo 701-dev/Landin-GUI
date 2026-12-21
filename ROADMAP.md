@@ -332,7 +332,7 @@ encoder, passing under `scripts/refine test`.
 
 ### R3.30 — Layout, text-measure boundary and theme tokens
 
-Status: active
+Status: complete
 Depends on: R3.10
 
 Specify in `SPEC.md` and implement bounded layout: alignment to the
@@ -349,6 +349,14 @@ Exit evidence: `SPEC.md` rules and headless tests that pin layout,
 overflow reporting, the stubbed text measure, the `host` tokens'
 contrast and the distinctness of each state on one bit, passing under
 `scripts/refine test`.
+
+Done: modules `layout` (logical alignment, mirroring for right-to-left,
+reflow, per-item clipping and an overflow report over caller storage),
+`measure` (the caller's text measure, elision at the platform's
+boundaries) and `theme` (colour and size tokens, the `host` palette at
+WCAG AA, the `panel`'s one-channel-per-state table and drawing); twelve
+states in `frame`. `SPEC.md` [0400] to [0540], D-116 to D-120; five,
+three and five cases in `layout_test`, `measure_test`, `theme_test`.
 
 ### R3.40 — First widgets: label, button, checkbox and single-line text field
 
