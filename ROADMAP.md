@@ -203,6 +203,8 @@ run of the workflow on the promoted commit.
 Claimed when both items are complete: the project then runs on its own
 documents and its own gate.
 
+Claimed: 5c4ac86db6d5 (2026-12-21)
+
 ## R2 — Trials that decide the platform layer
 
 Two trials, each ending in a decision and a dated input under
