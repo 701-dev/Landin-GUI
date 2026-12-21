@@ -1,0 +1,359 @@
+--  refine test runs each test_ routine of this file.  The acceptance
+--  test of the first widgets (SPEC.md, "Widgets"): a small form, a
+--  label, a single-line text field, a check box and a button, run with
+--  no window and no loop in a 128 by 64 `panel` driven by three keys and
+--  in a 320 by 200 `host` driven by a desktop's keyboard, each read back
+--  through its drawing commands, its accessibility snapshot and its
+--  requests: operation by keys alone, the input method's composition,
+--  commit and cancel, the focused widget's disappearance, and a full
+--  store.  The stub measure, the desktop's keys and the readers are
+--  `widget_test.ldn`'s.
+import core/test
+import dev701/gui/frame
+import dev701/gui/ident
+import dev701/gui/layout
+import dev701/gui/measure
+import dev701/gui/theme
+
+--  A panel's three keys: up and down move, select activates on its
+--  release.  Actions by their numbers in `frame/focus.ldn`.
+up_key: u32 = 1
+down_key: u32 = 2
+select_key: u32 = 3
+
+panel_keys: [3]frame.binding = [(code: up_key, pressed: true, act: frame.action(2)),
+                                (code: down_key, pressed: true, act: frame.action(1)),
+                                (code: select_key, pressed: false, act: frame.action(9))]
+
+--  The events of each test, declared before the sessions that keep
+--  them.
+panel_down: [1]frame.event = [(kind: frame.key(code: down_key, pressed: true))]
+panel_up: [1]frame.event = [(kind: frame.key(code: up_key, pressed: true))]
+panel_select: [2]frame.event = [(kind: frame.key(code: select_key, pressed: true)),
+                                (kind: frame.key(code: select_key, pressed: false))]
+keypad_ada: [1]frame.event = [(kind: frame.commit(text: "Ada"))]
+typed_jo: [1]frame.event = [(kind: frame.commit(text: "Jo"))]
+open_ka: [3]frame.event = [(kind: frame.preedit(text: "ka", caret: 2)),
+                           (kind: frame.key(code: enter_key, pressed: true)),
+                           (kind: frame.key(code: enter_key, pressed: false))]
+cancel_x: [2]frame.event = [(kind: frame.preedit(text: "x", caret: 1)),
+                            (kind: frame.preedit(text: "", caret: 0))]
+reopen_ka: [1]frame.event = [(kind: frame.preedit(text: "ka", caret: 2))]
+--  A click on the host's check box, at (7, 41) and 24 high.
+click_agree: [2]frame.event = [(kind: frame.pointer(x: 9, y: 53, pressed: true)),
+                               (kind: frame.pointer(x: 9, y: 53, pressed: false))]
+two_tabs: [2]frame.event = [(kind: frame.key(code: tab_key, pressed: true)),
+                            (kind: frame.key(code: tab_key, pressed: true))]
+
+--  What the application keeps of its form between frames: the check
+--  box's value and how often the form was sent.
+model: type = struct
+    checked: bool
+    sent: u32
+    submitted: u32
+end model
+
+--  The form: the label and the field on one line, the field filling
+--  it, and the check box and the button on the next, as the layout
+--  places them in `view` less a margin that holds the rings drawn
+--  outside a widget ([0530]).  Without `with_field` the field is not
+--  declared.
+form: (inout s: frame.session, st: style, view: frame.rect, escaping into s events: []frame.event,
+       at: u64, with_field: bool, inout e: editor, inout kept: model, out: []mut layout.slot) -> none =
+    frame.start(s, events, frame.instant(at))
+    margin := st.sizes.focus_indicator + st.sizes.default_ring + 2
+    within := theme.grow(view, -margin)
+    name := label_size(st, "Name")
+    rest := within.width - name.width - st.sizes.spacing_label - 2 * (1 + st.sizes.inset)
+    sizes: [4]layout.size = [name, field_size(st, rest), checkbox_size(st, "Agree"),
+                             button_size(st, "Send")]
+    how: layout.rules = (direction: st.direction, align: layout.align_start, wrap: true,
+                         gap: st.sizes.spacing_label, line_gap: st.sizes.spacing_group)
+    placed := layout.arrange(within, how, sizes, out)
+    _ = placed
+    _ = label(s, st, named("label"), ident.root(), out[0].area, "Name")
+    if with_field then
+        outcome := field(s, st, named("name"), ident.root(), out[1].area, "Name", true, e)
+        if outcome.submitted then
+            kept.submitted = kept.submitted + 1
+        end if
+    end if
+    box := checkbox(s, st, named("agree"), ident.root(), out[2].area, "Agree", true, kept.checked)
+    kept.checked = box.now
+    if button(s, st, named("send"), ident.root(), out[3].area, "Send", true, true) then
+        kept.sent = kept.sent + 1
+    end if
+    frame.finish(s)
+end form
+
+--  Whether every command of the frame lies inside `view`, its rings
+--  included.
+inside_view: (s: frame.session, view: frame.rect) -> (yes: bool) =
+    yes = true
+    for item in frame.commands(s) do
+        match item.kind
+            frame.fill(at, ink): yes = yes and contains(view, at)
+            frame.outline(at, ink): yes = yes and contains(view, at)
+            frame.text(at, clip, ink, face, first, length): yes = yes and contains(view, clip)
+        end match
+    end for
+end inside_view
+
+node_count: (s: frame.session) -> (count: usize) =
+    view := frame.shown(s)
+    count = view.count
+end node_count
+
+contains: (outer: frame.rect, area: frame.rect) -> (yes: bool) =
+    yes = area.x >= outer.x and area.y >= outer.y and
+          area.x + area.width <= outer.x + outer.width and
+          area.y + area.height <= outer.y + outer.height
+end contains
+
+--  Whether the shown snapshot has the node of `which` with `kind`, the
+--  name `name` and every state of `flags`.
+described: (s: frame.session, which: ident.id, kind: frame.role, name: []u8, flags: frame.states)
+           -> (yes: bool) =
+    view := frame.shown(s)
+    held := node_of(view, which)
+    yes = false
+    if held.found then
+        item := view.nodes[held.at]
+        given := frame.name_of(view, held.at)
+        mut equal := lenof given == lenof name
+        if equal then
+            for byte, index in name do
+                equal = equal and given[index] == byte
+            end for
+        end if
+        yes = equal and item.role == kind and item.states & flags == flags
+    end if
+end described
+
+--  The value of the shown node of `which`, as `frame.value_of` gives it.
+shown_value: (s: frame.session, which: ident.id) -> (text: []mut u8 from s) =
+    view := frame.shown(s)
+    held := node_of(view, which)
+    text = frame.value_of(view, held.at)
+end shown_value
+
+test_the_form_on_a_panel: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    st := panel_style(addr cell)
+    view: frame.rect = (x: 0, y: 0, width: 128, height: 64)
+    mut store: [8]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [48]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, panel_keys, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    --  The layout: the label and the field on the first line, the check
+    --  box and the button on the second, all inside the panel, rings
+    --  included.
+    test.check(each, same(out[0].area, (x: 4, y: 4, width: 24, height: 8)), "the label at the top left")
+    test.check(each, same(out[1].area, (x: 29, y: 4, width: 95, height: 12)), "the field beside it, a label space apart")
+    test.check(each, same(out[2].area, (x: 4, y: 20, width: 43, height: 12)), "the check box a group space below")
+    test.check(each, same(out[3].area, (x: 48, y: 20, width: 28, height: 12)), "the button beside it")
+    test.check(each, inside_view(s, view), "every command is inside the panel")
+    test.check(each, wrote(s, named("label"), "Name", theme.token_text), "the label is written")
+    test.check(each, drew(s, named("name"), false, out[1].area, theme.token_outline), "the field is framed")
+    test.check(each, drew(s, named("agree"), false, out[2].area, theme.token_outline), "the check box is framed")
+    test.check(each, drew(s, named("send"), false, theme.grow(out[3].area, 1), theme.token_outline), "the default button has its ring")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+    --  The snapshot: four nodes with their roles, names and states.
+    test.equal_u64(each, u64(node_count(s)), 4)
+    test.check(each, described(s, named("label"), frame.role_label, "Name", frame.states(0)), "the label's node")
+    test.check(each, described(s, named("name"), frame.role_text_field, "Name", frame.state_focusable), "the field's node")
+    test.check(each, described(s, named("agree"), frame.role_checkbox, "Agree", frame.state_focusable), "the check box's node")
+    test.check(each, described(s, named("send"), frame.role_button, "Send", frame.state_default), "the button's node")
+    --  Keys alone: down reaches the field, past the label.
+    form(s, st, view, panel_down, 1, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("name"), "down focuses the field")
+    test.check(each, drew(s, named("name"), false, theme.grow(out[1].area, 2), theme.token_focus), "which is ruled")
+    test.check(each, described(s, named("name"), frame.role_text_field, "Name", frame.state_focused), "and says so")
+    --  Text from the panel's keypad, committed as text.
+    form(s, st, view, keypad_ada, 2, true, e, kept, out)
+    test.equal_bytes(each, value(e), "Ada")
+    test.equal_bytes(each, shown_value(s, named("name")), "Ada")
+    test.check(each, wrote(s, named("name"), "Ada", theme.token_text), "the field shows its value")
+    form(s, st, view, panel_down, 3, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("agree"), "down moves to the check box")
+    form(s, st, view, panel_select, 4, true, e, kept, out)
+    test.check(each, kept.checked, "select checks it")
+    test.check(each, described(s, named("agree"), frame.role_checkbox, "Agree", frame.state_checked), "its node says checked")
+    form(s, st, view, panel_down, 5, true, e, kept, out)
+    form(s, st, view, panel_select, 6, true, e, kept, out)
+    test.equal_u64(each, u64(kept.sent), 1)
+    test.check(each, drew(s, named("send"), false, theme.grow(out[3].area, 3), theme.token_focus), "the rule clears the default ring")
+    form(s, st, view, panel_down, 7, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("name"), "down wraps to the field")
+    form(s, st, view, panel_up, 8, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("send"), "up wraps back")
+    test.check(each, inside_view(s, view), "every command still inside the panel")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+    --  The focused field disappears: focus goes to the widget that
+    --  stood after it, the check box.
+    form(s, st, view, panel_up, 9, true, e, kept, out)
+    form(s, st, view, panel_up, 10, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("name"), "the field has focus")
+    form(s, st, view, no_events, 11, false, e, kept, out)
+    test.check(each, frame.focused(s) == named("agree"), "without the field, the check box has it")
+    test.equal_u64(each, u64(node_count(s)), 3)
+    form(s, st, view, panel_select, 12, true, e, kept, out)
+    test.check(each, not kept.checked, "and select acts on it")
+end test_the_form_on_a_panel
+
+test_the_form_on_a_host: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    view: frame.rect = (x: 0, y: 0, width: 320, height: 200)
+    mut store: [8]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [64]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    test.check(each, same(out[1].area, (x: 41, y: 7, width: 272, height: 24)), "the field, a target high")
+    test.check(each, same(out[2].area, (x: 7, y: 41, width: 52, height: 24)), "the check box a group space below")
+    test.check(each, same(out[3].area, (x: 61, y: 41, width: 38, height: 24)), "the button beside it")
+    test.check(each, drew(s, named("name"), true, out[1].area, theme.token_surface), "the field is the surface")
+    test.check(each, drew(s, named("send"), true, out[3].area, theme.token_chrome), "the button is chrome")
+    test.check(each, inside_view(s, view), "every command is inside the window")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+    test.equal_u64(each, u64(node_count(s)), 4)
+    --  Tab reaches the field, and typing enters text.
+    form(s, st, view, tab, 1, true, e, kept, out)
+    test.check(each, frame.focused(s) == named("name"), "Tab focuses the field")
+    test.check(each, drew(s, named("name"), false, theme.grow(out[1].area, 1), theme.token_focus), "its focus ring")
+    form(s, st, view, typed_jo, 2, true, e, kept, out)
+    test.equal_bytes(each, value(e), "Jo")
+    --  A composition, with Enter given to the input method: the
+    --  composition is shown and the caret reported inside it, and
+    --  nothing is submitted.
+    form(s, st, view, open_ka, 3, true, e, kept, out)
+    test.equal_bytes(each, composition(e), "ka")
+    test.equal_bytes(each, value(e), "Jo")
+    test.equal_bytes(each, shown_value(s, named("name")), "Jo")
+    test.check(each, s.requests.compose == named("name"), "the field asks for composition")
+    test.check(each, same(s.requests.caret, (x: 41 + 3 + 32, y: 14, width: 1, height: 10)), "with the caret after the composition")
+    test.check(each, wrote(s, named("name"), "ka", theme.token_text), "the composition is drawn")
+    test.equal_u64(each, u64(kept.submitted), 0)
+    --  Commit enters it; a cancel enters nothing.
+    form(s, st, view, commit_ka, 4, true, e, kept, out)
+    test.equal_bytes(each, value(e), "Jo\xE3\x81\x8B")
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    form(s, st, view, cancel_x, 5, true, e, kept, out)
+    test.equal_bytes(each, value(e), "Jo\xE3\x81\x8B")
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    test.check(each, not frame.composing(s), "no composition is left open")
+    form(s, st, view, enter, 6, true, e, kept, out)
+    test.equal_u64(each, u64(kept.submitted), 1)
+    --  The check box and the button by keys alone.
+    form(s, st, view, tab, 7, true, e, kept, out)
+    form(s, st, view, space, 8, true, e, kept, out)
+    test.check(each, kept.checked, "Space checks the box")
+    form(s, st, view, tab, 9, true, e, kept, out)
+    form(s, st, view, enter, 10, true, e, kept, out)
+    test.equal_u64(each, u64(kept.sent), 1)
+    test.check(each, described(s, named("send"), frame.role_button, "Send", frame.state_focused), "the button's node is focused")
+    test.check(each, drew(s, named("send"), false, theme.grow(out[3].area, 5), theme.token_focus), "its ring outside the default ring")
+    test.check(each, inside_view(s, view), "every command is inside the window")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+    --  The pointer: a click on the check box focuses and clears it.
+    form(s, st, view, click_agree, 11, true, e, kept, out)
+    test.check(each, not kept.checked and frame.focused(s) == named("agree"), "a click clears the box and focuses it")
+    --  The focused field disappears with a composition open: focus goes
+    --  to the check box, the composition closes, and the field comes
+    --  back without it.
+    form(s, st, view, back_tab, 12, true, e, kept, out)
+    form(s, st, view, reopen_ka, 13, true, e, kept, out)
+    test.check(each, frame.composing(s), "a composition is open")
+    form(s, st, view, no_events, 14, false, e, kept, out)
+    test.check(each, frame.focused(s) == named("agree"), "focus went to the check box")
+    test.check(each, not frame.composing(s), "the composition closed")
+    test.check(each, s.requests.compose == ident.absent(), "and no composition is asked")
+    test.equal_u64(each, u64(node_count(s)), 3)
+    form(s, st, view, no_events, 15, true, e, kept, out)
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    test.equal_bytes(each, value(e), "Jo\xE3\x81\x8B")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+end test_the_form_on_a_host
+
+--  A store of one record: the field's is kept and the others are
+--  refused, and the form still works by keys alone on both profiles.
+test_the_form_with_a_full_store: (inout each: test.case) -> none =
+    mut panel_cell: u8 = 6
+    mut host_cell: u8 = 8
+    styles: [2]style = [panel_style(addr panel_cell), host_style(addr host_cell, layout.left_to_right)]
+    views: [2]frame.rect = [(x: 0, y: 0, width: 128, height: 64), (x: 0, y: 0, width: 320, height: 200)]
+    for st, index in styles do
+        view := views[index]
+        mut store: [1]frame.entry = zeroed
+        mut roster: [8]frame.widget = zeroed
+        mut drawn: [64]frame.command = zeroed
+        mut nodes_a: [8]frame.node = zeroed
+        mut text_a: [64]u8 = zeroed
+        mut nodes_b: [8]frame.node = zeroed
+        mut text_b: [64]u8 = zeroed
+        mut letters: [64]u8 = zeroed
+        mut done: [8]frame.deed = zeroed
+        mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+        frame.navigation(s, desktop, done)
+        frame.lettering(s, letters)
+        mut value_bytes: [16]u8 = zeroed
+        mut preedit_bytes: [8]u8 = zeroed
+        mut e := editing(value_bytes, preedit_bytes)
+        mut kept: model = (checked: false, sent: 0, submitted: 0)
+        mut out: [4]layout.slot = zeroed
+        form(s, st, view, no_events, 0, true, e, kept, out)
+        test.equal_u64(each, u64(s.report.state_refused), 2)
+        test.check(each, not frame.clean(s.report), "the refusals are reported")
+        test.equal_u64(each, u64(node_count(s)), 4)
+        form(s, st, view, tab, 1, true, e, kept, out)
+        test.check(each, frame.focused(s) == named("name"), "Tab reaches the field")
+        form(s, st, view, typed_jo, 2, true, e, kept, out)
+        test.equal_bytes(each, value(e), "Jo")
+        form(s, st, view, tab, 3, true, e, kept, out)
+        test.check(each, frame.focused(s) == named("agree"), "and the check box, which has no record")
+        form(s, st, view, space, 4, true, e, kept, out)
+        test.check(each, kept.checked, "which still turns over")
+        form(s, st, view, tab, 5, true, e, kept, out)
+        form(s, st, view, enter, 6, true, e, kept, out)
+        test.equal_u64(each, u64(kept.sent), 1)
+        test.check(each, described(s, named("send"), frame.role_button, "Send", frame.state_focused), "the button is described focused")
+        --  The focused button, which has no record, disappears: focus
+        --  goes to the first widget that can hold it.
+        frame.start(s, no_events, frame.instant(7))
+        _ = label(s, st, named("label"), ident.root(), out[0].area, "Name")
+        _ = field(s, st, named("name"), ident.root(), out[1].area, "Name", true, e)
+        frame.finish(s)
+        test.check(each, frame.focused(s) == named("name"), "focus falls to the first stop")
+        form(s, st, view, no_events, 8, true, e, kept, out)
+        form(s, st, view, two_tabs, 9, true, e, kept, out)
+        test.check(each, frame.focused(s) == named("send"), "and Tab still goes round")
+    end for
+end test_the_form_with_a_full_store

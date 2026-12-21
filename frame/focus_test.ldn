@@ -586,3 +586,72 @@ test_a_sibling_with_no_position_is_no_neighbour: (inout each: test.case) -> none
     finish(s)
     test.check(each, focused(s) == named("b"), "focus goes to the stop that stood before, not to one with no position")
 end test_a_sibling_with_no_position_is_no_neighbour
+
+--  Keys for text: Backspace, bound to an edit action, and Space.
+backspace_key: u32 = 8
+space_key: u32 = 32
+
+typing: [3]binding = [(code: tab_key, pressed: true, act: act_next_stop),
+                      (code: backspace_key, pressed: true, act: act_erase_previous),
+                      (code: space_key, pressed: false, act: act_press)]
+
+edits: [4]event = [(kind: commit(text: "a")), (kind: key(code: backspace_key, pressed: true)),
+                   (kind: commit(text: "b")),
+                   (kind: key(code: space_key, pressed: false))]
+composed: [3]event = [(kind: preedit(text: "ka", caret: 2)),
+                      (kind: key(code: backspace_key, pressed: true)),
+                      (kind: key(code: tab_key, pressed: true))]
+held_open: [1]event = [(kind: key(code: tab_key, pressed: true))]
+committed: [2]event = [(kind: commit(text: "x")), (kind: key(code: tab_key, pressed: true))]
+
+--  One frame of the stops `name` and `ok`; `name` asks to compose when
+--  it holds focus.
+fields: (inout s: session, escaping into s events: []event, at: u64) -> none =
+    start(s, events, instant(at))
+    _ = appear(s, named("name"), ident.root(), true)
+    if has_focus(s, named("name")) then
+        _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10))
+    end if
+    _ = appear(s, named("ok"), ident.root(), true)
+    finish(s)
+end fields
+
+test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [4]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, typing, done)
+    fields(s, no_events, 0)
+    fields(s, held_open, 1)
+    test.check(each, focused(s) == named("name"), "Tab focuses the field")
+    --  Edit actions are delivered to the focused widget, each with the
+    --  position of the event that gave it among the text.
+    fields(s, edits, 2)
+    list := deeds(s)
+    test.equal_u64(each, u64(lenof list), 2)
+    test.check(each, list[0].act == act_erase_previous and list[0].event == 1, "Backspace is the second event")
+    test.check(each, list[1].act == act_press and list[1].event == 3, "Space the fourth")
+    test.check(each, list[0].which == named("name"), "both go to the field")
+    test.check(each, not composing(s), "no composition is open")
+    --  While a composition is open, keys take no action: neither the
+    --  edit nor Tab, in the same frame or the next.
+    fields(s, composed, 3)
+    test.check(each, composing(s), "a composition is open")
+    test.equal_u64(each, u64(lenof deeds(s)), 0)
+    test.check(each, focused(s) == named("name"), "Tab did not move focus")
+    fields(s, held_open, 4)
+    test.check(each, focused(s) == named("name"), "nor in the next frame")
+    --  A commit closes it, and the keys after it act.
+    fields(s, committed, 5)
+    test.check(each, not composing(s), "the commit closed the composition")
+    test.check(each, focused(s) == named("ok"), "and Tab after it moved focus")
+    --  A frame with no composition request closes an open one.
+    fields(s, composed, 6)
+    test.check(each, not composing(s), "a preedit with no field asking closes at the finish")
+end test_keys_wait_for_the_input_method

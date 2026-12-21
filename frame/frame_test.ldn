@@ -539,3 +539,62 @@ test_a_returning_sibling_is_told_apart: (inout each: test.case) -> none =
     finish(s)
     test.equal_u64(each, s.store[held.slot].placed, 3)
 end test_a_returning_sibling_is_told_apart
+
+test_text_runs_and_values: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [4]command = zeroed
+    mut nodes_a: [2]node = zeroed
+    mut text_a: [8]u8 = zeroed
+    mut nodes_b: [2]node = zeroed
+    mut text_b: [8]u8 = zeroed
+    mut lettered: [6]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    ok := named("ok")
+    area := box(0, 0, 16, 10)
+    --  Until a frame starts after lettering is given, every run is
+    --  refused.
+    start(s, no_events, instant(0))
+    test.check(each, not write(s, ok, area, area, token(1), 0, "OK"), "without lettering a run is refused")
+    lettering(s, lettered)
+    test.check(each, not write(s, ok, area, area, token(1), 0, "OK"), "lettering takes effect when the next frame starts")
+    test.equal_u64(each, u64(s.report.commands_refused), 2)
+    test.check(each, not value(s, "x"), "a value needs a node")
+    finish(s)
+    start(s, no_events, instant(1))
+    test.check(each, write(s, ok, area, area, token(1), 0, "OK"), "a run is written")
+    test.check(each, write(s, ok, box(16, 0, 24, 10), area, token(1), 0, "abc"), "and another")
+    test.check(each, not write(s, ok, box(40, 0, 16, 10), area, token(1), 0, "de"), "a run past the lettering is refused whole")
+    test.check(each, write(s, ok, box(40, 0, 8, 10), area, token(1), 0, "d"), "one that fits still is written")
+    test.equal_u64(each, u64(s.report.commands_refused), 1)
+    test.check(each, describe(s, ok, ident.root(), role_text_field, state_focusable, area, "Name"), "a field is described")
+    test.check(each, value(s, "Ada"), "with its value")
+    test.check(each, describe(s, named("x"), ident.root(), role_label, states(0), area, "X"), "a second node")
+    test.check(each, not value(s, "long"), "a value past the text is left out whole")
+    test.equal_u64(each, u64(s.report.names_cut), 1)
+    finish(s)
+    test.equal_bytes(each, letters(s), "OKabcd")
+    list := commands(s)
+    test.equal_u64(each, u64(lenof list), 3)
+    match list[1].kind
+        fill(at, colour): test.failure(each, "a run is text")
+        outline(at, colour): test.failure(each, "a run is text")
+        text(at, clip, colour, face, first, length): begin
+            test.check(each, first == 2 and length == 3, "the run says where its bytes are")
+            test.check(each, at.x == 16 and clip.width == 16, "with its pen and its clip")
+        end
+    end match
+    view := shown(s)
+    test.equal_bytes(each, value_of(view, 0), "Ada")
+    test.equal_bytes(each, name_of(view, 0), "Name")
+    test.check(each, view.nodes[1].value_cut and view.nodes[1].value_length == 0, "the cut value is empty and marked")
+    test.equal_bytes(each, name_of(view, 1), "X")
+    --  The next frame resets the lettering with the arena.
+    start(s, no_events, instant(2))
+    test.equal_u64(each, u64(lenof letters(s)), 0)
+    test.check(each, write(s, ok, area, area, token(1), 0, "OKabcd"), "the whole lettering is free again")
+    refuse_text(s)
+    test.equal_u64(each, u64(s.report.text_refused), 1)
+    test.check(each, not clean(s.report), "text refused is a refusal")
+    finish(s)
+end test_text_runs_and_values
