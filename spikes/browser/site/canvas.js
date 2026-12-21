@@ -2,7 +2,7 @@
 // drawing list; a parallel tree of elements, positioned over the canvas,
 // carries accessibility and pointer input, and its input element is the
 // real one the browser edits and composes in.
-import { load, wire, follow, firstStrongRtl, THEME, STOP, events } from './form.js';
+import { load, wire, follow, resolvedRtl, THEME, STOP, events } from './form.js';
 
 const core = await load('form.wasm');
 const canvas = document.getElementById('canvas');
@@ -21,8 +21,11 @@ function measure(text) {
 
 // The drawing list, rasterized.  The same list would go to a software
 // rasterizer or a graphics processor on another target.
+const painted = { commands: 0, texts: [] };
 function paint(draw) {
   context.setTransform(scale, 0, 0, scale, 0, 0);
+  painted.commands = draw.length;
+  painted.texts = [];
   for (const c of draw) {
     if (c.op === 'rect') {
       context.fillStyle = THEME.colours[c.colour];
@@ -32,7 +35,7 @@ function paint(draw) {
       context.lineWidth = 2;
       context.strokeRect(c.x + 1, c.y + 1, c.w - 2, c.h - 2);
     } else if (c.op === 'text') {
-      const rtl = firstStrongRtl(c.text);
+      const rtl = resolvedRtl(c.text);
       context.save();
       context.beginPath();
       context.rect(c.x, c.y, c.w, c.h);
@@ -40,6 +43,7 @@ function paint(draw) {
       context.font = THEME.font;
       context.fillStyle = THEME.colours[c.colour];
       context.direction = rtl ? 'rtl' : 'ltr';
+      painted.texts.push({ text: c.text, direction: context.direction });
       context.textBaseline = 'middle';
       context.textAlign = c.centre ? 'center' : 'start';
       const x = c.centre ? c.x + c.w / 2 : (rtl ? c.x + c.w : c.x);
@@ -96,4 +100,4 @@ function redraw() {
 }
 
 redraw();
-window.form = { core, frame: () => last, events, measure, redraw };
+window.form = { core, frame: () => last, events, measure, redraw, painted };

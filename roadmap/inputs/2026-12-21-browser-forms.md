@@ -32,21 +32,27 @@ two captures of each form.
 
 | Point | Canvas | Elements | How it was checked |
 |---|---|---|---|
-| Screen reader's tree | textbox named `שם מלא (Full name)`, button `Send`, label text; canvas absent | the same, plus a `LabelText` node | `Accessibility.getFullAXTree` before and after typing; focused state and value follow |
-| Input method | `compositionstart`, updates `にほ` and `日本`, `compositionend`; value `日本` in element and core | identical | `Input.imeSetComposition` then `Input.insertText`; the core saw the composition's length (2) and its end (0) |
+| Accessibility tree | textbox named `שם מלא (Full name)`, button `Send`, label text; canvas absent | the same, plus a `LabelText` node | `Accessibility.getFullAXTree` before and after typing; focused state and value follow |
+| Composition | `compositionstart`, updates `にほ` and `日本`, `compositionend`; value `日本` in element and core | identical | `Input.imeSetComposition` then `Input.insertText`; the core saw the composition's length (2) and its end (0) |
 | Caret by keys, mixed text | offsets 0 to 12 in order, core's caret equal | identical | `abc שלום def`, Home then ArrowRight twelve times, `selectionStart` and the core's caret read after each |
 | Caret by pointer | 27 clicks across the field; offsets follow the visual order through the Hebrew run (7, 6, 5 left to right) | the same, two clicks one offset apart | `Input.dispatchMouseEvent` every 4 px; the 1 px difference is the field's border, which only the elements page has |
 | Measuring text | whole run: canvas 87.47 px, layout 87.50 px | the same browser, the same numbers | canvas `measureText` of each logical prefix against a collapsed `Range` in a span |
 | Placing a caret from measurements | canvas prefixes are wrong inside the Hebrew run, offsets 5 to 8, by up to 31 px | not needed: the browser places it | the same table; outside the run the two agree within 0.02 px |
-| Drawing list shared | all 9 commands used | 0 of 9 used; 3 nodes used | count of what each page reads of the last frame |
-| Size loaded | 19,620 bytes, 7,657 compressed | 17,919 bytes, 7,000 compressed | file sizes, gzip level 9; the core is 9,043 bytes in both |
+| The field's room | an edit past 256 bytes of UTF-8 (255 `a` and `ש`, a paste of 1,020) is refused whole; 254 `a` and `ש`, 256 bytes, is kept | identical | `Input.insertText` over a selection; element and core values compared, no U+FFFD, no page error |
+| Direction of a run | `١abc` (an Arabic-Indic digit first) left to right, focused in the `input` and drawn on the canvas | left to right in the `input` | `:dir(rtl)` on the `input`; the direction the canvas was given, recorded as it paints |
+| Drawing list shared | all 9 commands of a frame painted | 0 of 9 painted; 3 nodes used | each page counts the commands it paints, as it paints them |
+| Size loaded | 21,043 bytes, 8,237 compressed | 19,269 bytes, 7,562 compressed | file sizes, gzip level 9; the core is 9,011 bytes in both |
 
-Both pages ran the form by keys alone: Tab to the field, typing, Tab and
-Enter on the button, the core counting one press.
+Both pages ran the form by keys alone, in a page of its own with no
+pointer event (`keysOnly` in the results): Tab to the field, typing
+`שלום abc`, Tab and Enter on the button, Tab round to the field,
+Shift+Tab back and Space, the core counting two presses and following
+the focus at each step.
 
 ## What this says
 
-The three points that hang on the platform came out the same, because
+As far as Chromium reports them, the three points that hang on the
+platform came out the same, because
 the canvas way gives exactly those to real elements: the parallel tree
 to accessibility and the `input` to editing, composition and the caret.
 The canvas's own text measurement is enough for the width of a run and
@@ -57,18 +63,24 @@ has focus.
 What separates the two is the rest. The canvas page draws from the same
 drawing list every other target receives; the elements page used none of
 it, so each widget would be drawn a second time in CSS, with the theme
-in two places. The canvas way costs 1.7 KB more, 0.7 KB compressed, for
-its rasterizer, a fixed cost that does not grow with widgets.
+in two places. The canvas way costs 1.8 KB more, 0.7 KB compressed, for
+its rasterizer, measured on this one form. By reading the code, the
+rasterizer grows with the kinds of drawing command and the elements page
+with the kinds of widget; how each grows was not measured.
 
 ## Found on the way
 
 - Freestanding `wasm32` refuses every `extern(c)`, so the core can
   neither ask the page to measure text nor be called with arguments; the
   mailbox and the second call for measurement work round it (Q-32).
-- A canvas has no automatic direction: the page finds the first strong
-  character itself (`firstStrongRtl` in `site/form.js`) and sets
-  `direction`. Canvas `fillText` then orders the mixed run correctly, as
-  the captures show.
+- A canvas has no automatic direction. A first-strong test of the page's
+  own got `١abc` wrong, taking a weak digit for a strong letter; the
+  page now asks a detached element with `dir=auto` (`resolvedRtl` in
+  `site/form.js`). Canvas `fillText` then orders the mixed run
+  correctly, as the captures show.
+- The core first cut a long value at its 256 bytes, which could split a
+  UTF-8 sequence, and a long paste overflowed the mailbox; both now
+  refuse the edit and put back the text the core kept.
 - The core's caret must follow `selectionchange` as well as `input`:
   keys and the pointer move it without an input event.
 - The library's `refine build` read `spikes/browser/core` as one of its
@@ -77,7 +89,12 @@ its rasterizer, a fixed cost that does not grow with widgets.
 
 ## Not checked
 
-No screen reader ran and no real input method composed (SR-34). Only
+No screen reader ran and no real input method composed (SR-34, Q-33):
+the reading above is the tree Chromium hands the platform, and the
+composition is the one DevTools injects. Orca 51.1 was tried under Xvfb
+with a private D-Bus session and xdotool; it echoed the keys but saw no
+application, because Chromium never registered on the AT-SPI bus, whose
+launcher starts dbus-broker through systemd. Only
 Chromium was used, not Firefox or Safari. A field whose text is wider
 than the field scrolls inside the `input` but not on the canvas, so the
 picture may jump when focus leaves; that was not tried. Zoom, forced

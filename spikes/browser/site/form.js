@@ -4,6 +4,8 @@
 // written at the top of core/form.ldn.
 
 const INPUT_AT = 64, INPUT_ROOM = 1024, OUTPUT_AT = 1088;
+// The field's room in the core, in UTF-8 bytes (value in core/form.ldn).
+export const FIELD_ROOM = 256;
 export const ROLE = { 1: 'button', 2: 'textbox', 3: 'label' };
 export const STOP = { field: 1, button: 2 };
 export const THEME = {
@@ -28,9 +30,17 @@ export class Core {
   }
   view() { return new DataView(this.exports.memory.buffer); }
   key(code) { this.events.push([1, code]); }
+  // False, and nothing queued, when the text does not fit the field.
   value(text, caret) {
     const bytes = encoder.encode(text);
+    if (bytes.length > FIELD_ROOM) return false;
     this.events.push([2, bytes.length & 0xff, bytes.length >> 8, ...bytes, caret & 0xff, caret >> 8]);
+    return true;
+  }
+  // The field's text and caret as the core last kept them.
+  kept() {
+    const field = this.last && this.last.nodes.find((n) => n.role === 'textbox');
+    return { value: field ? field.value : '', caret: this.last ? this.last.state.caret : 0 };
   }
   composition(length) { this.events.push([3, length & 0xff, length >> 8]); }
   focus(stop) { this.events.push([4, stop]); }
@@ -52,6 +62,7 @@ export class Core {
       }
       frame = this.call();
     }
+    this.last = frame;
     return frame;
   }
   call() {
@@ -92,12 +103,26 @@ export function wire(element, stop, core, redraw) {
   element.addEventListener('focus', () => { if (element.dataset.syncing !== '1') { core.focus(stop); redraw(); } });
   if (stop === STOP.button) element.addEventListener('click', () => { core.activate(stop); redraw(); });
   if (stop === STOP.field) {
-    element.addEventListener('input', () => { core.value(element.value, element.selectionStart ?? 0); redraw(); });
+    // An edit that does not fit is refused: the element gets back the
+    // text and caret the core kept.  Not while composing, which would
+    // break the input method's session; its end is checked instead.
+    let composing = false;
+    const send = () => {
+      if (composing) return;
+      if (!core.value(element.value, element.selectionStart ?? 0)) {
+        log('refused ' + element.value.length);
+        const kept = core.kept();
+        element.value = kept.value;
+        element.setSelectionRange(kept.caret, kept.caret);
+      }
+      redraw();
+    };
+    element.addEventListener('input', send);
     // The caret moves without an input event, by arrows or a pointer.
-    element.addEventListener('selectionchange', () => { core.value(element.value, element.selectionStart ?? 0); redraw(); });
-    element.addEventListener('compositionstart', () => { log('compositionstart'); core.composition(1); redraw(); });
+    element.addEventListener('selectionchange', send);
+    element.addEventListener('compositionstart', () => { log('compositionstart'); composing = true; core.composition(1); redraw(); });
     element.addEventListener('compositionupdate', (e) => { log('compositionupdate ' + e.data); core.composition(Math.max(1, e.data.length)); redraw(); });
-    element.addEventListener('compositionend', (e) => { log('compositionend ' + e.data); core.composition(0); core.value(element.value, element.selectionStart ?? 0); redraw(); });
+    element.addEventListener('compositionend', (e) => { log('compositionend ' + e.data); composing = false; core.composition(0); send(); });
   }
 }
 
@@ -116,12 +141,21 @@ export function follow(elements, frame) {
 export const events = [];
 export function log(what) { events.push(what); }
 
-// The first strong character's direction (Unicode's P2 and P3), which a
-// canvas needs and an element with dir=auto finds by itself.
-export function firstStrongRtl(text) {
-  for (const ch of text) {
-    if (/[֐-ࣿיִ-﷿ﹰ-﻿]/u.test(ch)) return true;
-    if (/\p{L}/u.test(ch)) return false;
+// The direction the browser resolves for a run, as `dir=auto` gives an
+// element (Unicode's P2 and P3).  A canvas has no automatic direction, so
+// the canvas form asks a detached probe element, and keeps the answers.
+const directions = new Map();
+let probe = null;
+export function resolvedRtl(text) {
+  if (directions.has(text)) return directions.get(text);
+  if (!probe) {
+    probe = document.createElement('span');
+    probe.dir = 'auto';
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:pre';
+    document.body.append(probe);
   }
-  return false;
+  probe.textContent = text;
+  const rtl = probe.matches(':dir(rtl)');
+  directions.set(text, rtl);
+  return rtl;
 }

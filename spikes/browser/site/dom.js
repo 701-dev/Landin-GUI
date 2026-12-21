@@ -52,4 +52,5 @@ function redraw() {
 }
 
 redraw();
-window.form = { core, frame: () => last, events, redraw };
+// Nothing of the drawing list is painted here; the count says so.
+window.form = { core, frame: () => last, events, redraw, painted: { commands: 0, texts: [] } };

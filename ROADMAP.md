@@ -245,15 +245,15 @@ Exit evidence: both forms under `spikes/browser/` with the commands that
 build and serve them, an input with the comparison and how each point
 was checked, and a decision naming the way the library takes.
 
-Done: `spikes/browser/` holds both forms over one Landin core built for
-freestanding wasm32, with `build.sh`, `serve.sh` and `check.sh`, which
-drives both in headless Chromium 158 and writes `evidence/results.json`.
-`roadmap/inputs/2026-12-21-browser-forms.md` compares them: the same
-accessibility tree, composition and carets, since the canvas way hands
-those to real elements; canvas prefixes misplace the caret in the Hebrew
-run; the elements way uses none of the drawing list. D-36 takes the
-canvas way. Q-32 asks for wasm32 imports and exports, SR-34 holds the
-unrun screen reader.
+Done: `spikes/browser/` holds both forms over one Landin core for
+freestanding wasm32, its own package so the library's build skips it,
+with `build.sh`, `serve.sh` and `check.sh`, which drives both in headless
+Chromium 158 into `evidence/results.json`. The input
+`roadmap/inputs/2026-12-21-browser-forms.md` compares them: Chromium's
+accessibility tree, DevTools composition and the carets agree; canvas
+prefixes misplace the caret in Hebrew; the elements way paints none of
+the drawing list. D-36 takes the canvas way. Q-32 asks for wasm32
+imports, Q-33 and SR-34 hold the real reader.
 
 ### R2 gate
 

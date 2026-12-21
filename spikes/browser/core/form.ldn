@@ -188,13 +188,16 @@ take_events: () -> none =
             end if
             at = at + 2
         elsif kind == 2 then
+            --  A value that does not fit is refused whole: the field keeps
+            --  its text and caret, and the host puts them back.
             length := usize(get16(at + 1))
-            kept := if length < lenof value then length else lenof value end if
-            for index in usize(0)..<kept do
-                value[index] = box[at + 3 + index]
-            end for
-            value_used = kept
-            caret = usize(get16(at + 3 + length))
+            if length <= lenof value then
+                for index in usize(0)..<length do
+                    value[index] = box[at + 3 + index]
+                end for
+                value_used = length
+                caret = usize(get16(at + 3 + length))
+            end if
             at = at + 5 + length
         elsif kind == 3 then
             composing = usize(get16(at + 1))

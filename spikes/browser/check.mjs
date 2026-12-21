@@ -91,6 +91,8 @@ async function check(form) {
   const p = await page(`${origin}/${form}.html`);
   const result = { form };
   await p.send('Page.enable');
+  await p.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.errors = []; addEventListener('error', (e) => errors.push(String(e.message)));" });
+  await p.send('Page.reload');
   await p.send('Accessibility.enable');
   await p.evaluate('new Promise((r) => { const t = () => window.form ? r() : setTimeout(t, 20); t(); })');
   await p.send('Page.bringToFront');
@@ -169,9 +171,27 @@ async function check(form) {
     return { text, whole, rows, disagree: rows.filter((r) => Math.abs(r.layout - r.canvasPrefix) > 1).map((r) => r.offset) };
   })()`);
 
-  // The button, by keys.
+  // The field's room, 256 bytes of UTF-8: an edit past it is refused
+  // whole, in the element and in the core; one that just fits is kept.
+  const field = `(() => { const i = document.querySelector('input'); return { element: i.value, core: window.form.frame().nodes.find((n) => n.role === 'textbox').value, errors: [...window.errors] }; })()`;
+  const replace = async (text) => { await p.evaluate('document.activeElement.select()'); await p.send('Input.insertText', { text }); await settle(p); return p.evaluate(field); };
+  const summary = (r) => ({ elementLength: r.element.length, coreLength: r.core.length, same: r.element === r.core,
+    endsWith: r.core.slice(-1), replacement: r.core.includes('\uFFFD'), errors: r.errors });
+  result.room = {
+    over255PlusHebrew: summary(await replace('a'.repeat(255) + 'ש')),
+    paste1020: summary(await replace('a'.repeat(1020))),
+    exactly256: summary(await replace('a'.repeat(254) + 'ש')),
+  };
+
+  // A run whose first character is an Arabic-Indic digit, weak and not
+  // strong: the browser resolves it left to right, focused and drawn.
+  await replace('\u0661abc');
+  result.direction = { text: '\u0661abc', inputRtl: await p.evaluate("document.querySelector('input').matches(':dir(rtl)')") };
+
+  // The button, by keys; the field, unfocused, is then drawn by the form.
   await key(p, 'Tab', 'Tab', 9);
   await settle(p);
+  result.direction.painted = await p.evaluate("(window.form.painted.texts.find((t) => t.text === '\u0661abc') || {}).direction || null");
   await key(p, 'Enter', 'Enter', 13);
   await settle(p);
   result.button = await p.evaluate(`({ active: document.activeElement.tagName, sent: window.form.frame().state.sent,
@@ -180,9 +200,15 @@ async function check(form) {
   // What of the frame each form uses, and how many core calls it took.
   result.frame = await p.evaluate(`(() => { const f = window.form.frame();
     return { drawCommands: f.draw.length, nodes: f.nodes.length, requests: f.requests.length,
-      usesDrawing: ${form === 'canvas'}, labelWidth: f.state.labelWidth, calls: window.form.core.calls }; })()`);
+      paintedCommands: window.form.painted.commands, labelWidth: f.state.labelWidth, calls: window.form.core.calls }; })()`);
 
-  // The field without focus, its text drawn by the form itself.
+  // The mixed text again, then the field without focus, its text drawn
+  // by the form itself, and with focus, drawn by the input element.
+  await key(p, 'Tab', 'Tab', 9, 8);
+  await settle(p);
+  await replace(MIXED);
+  await key(p, 'Tab', 'Tab', 9);
+  await settle(p);
   const blurred = await p.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 400, height: 180, scale: 1 } });
   fs.writeFileSync(path.join(here, 'evidence', `${form}-button-focused.png`), Buffer.from(blurred.data, 'base64'));
   await key(p, 'Tab', 'Tab', 9, 8);
@@ -191,6 +217,27 @@ async function check(form) {
   fs.writeFileSync(path.join(here, 'evidence', `${form}-field-focused.png`), Buffer.from(shot.data, 'base64'));
   p.close();
   return result;
+}
+
+// The form by keys alone, in a page of its own: no pointer event at all.
+async function keysOnly(form) {
+  const p = await page(`${origin}/${form}.html`);
+  await p.send('Page.enable');
+  await p.evaluate('new Promise((r) => { const t = () => window.form ? r() : setTimeout(t, 20); t(); })');
+  await p.send('Page.bringToFront');
+  const steps = [];
+  const look = async (what) => { await settle(p); steps.push({ after: what, ...(await p.evaluate(`({ active: document.activeElement.tagName,
+    coreFocus: (window.form.frame().nodes.find((n) => n.focused) || {}).role || null,
+    value: window.form.frame().nodes.find((n) => n.role === 'textbox').value, sent: window.form.frame().state.sent })`)) }); };
+  await key(p, 'Tab', 'Tab', 9); await look('Tab');
+  await p.send('Input.insertText', { text: 'שלום abc' }); await look('typing');
+  await key(p, 'Tab', 'Tab', 9); await look('Tab');
+  await key(p, 'Enter', 'Enter', 13); await look('Enter');
+  await key(p, 'Tab', 'Tab', 9); await look('Tab');
+  await key(p, 'Tab', 'Tab', 9, 8); await look('Shift+Tab');
+  await key(p, ' ', 'Space', 32); await look('Space');
+  p.close();
+  return steps;
 }
 
 function sizes(files) {
@@ -208,6 +255,7 @@ try {
     browser: version.Browser,
     canvas: await check('canvas'),
     dom: await check('dom'),
+    keysOnly: { canvas: await keysOnly('canvas'), dom: await keysOnly('dom') },
     size: {
       canvas: sizes(['canvas.html', 'canvas.js', 'form.js', 'form.wasm']),
       dom: sizes(['dom.html', 'dom.js', 'form.js', 'form.wasm']),

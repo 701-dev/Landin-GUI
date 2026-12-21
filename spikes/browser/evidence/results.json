@@ -294,6 +294,37 @@
     8
    ]
   },
+  "room": {
+   "over255PlusHebrew": {
+    "elementLength": 12,
+    "coreLength": 12,
+    "same": true,
+    "endsWith": "f",
+    "replacement": false,
+    "errors": []
+   },
+   "paste1020": {
+    "elementLength": 12,
+    "coreLength": 12,
+    "same": true,
+    "endsWith": "f",
+    "replacement": false,
+    "errors": []
+   },
+   "exactly256": {
+    "elementLength": 255,
+    "coreLength": 255,
+    "same": true,
+    "endsWith": "ש",
+    "replacement": false,
+    "errors": []
+   }
+  },
+  "direction": {
+   "text": "١abc",
+   "inputRtl": false,
+   "painted": "ltr"
+  },
   "button": {
    "active": "BUTTON",
    "sent": 1,
@@ -303,9 +334,9 @@
    "drawCommands": 9,
    "nodes": 3,
    "requests": 0,
-   "usesDrawing": true,
+   "paintedCommands": 9,
    "labelWidth": 134,
-   "calls": 44
+   "calls": 52
   }
  },
  "dom": {
@@ -610,6 +641,37 @@
     8
    ]
   },
+  "room": {
+   "over255PlusHebrew": {
+    "elementLength": 12,
+    "coreLength": 12,
+    "same": true,
+    "endsWith": "f",
+    "replacement": false,
+    "errors": []
+   },
+   "paste1020": {
+    "elementLength": 12,
+    "coreLength": 12,
+    "same": true,
+    "endsWith": "f",
+    "replacement": false,
+    "errors": []
+   },
+   "exactly256": {
+    "elementLength": 255,
+    "coreLength": 255,
+    "same": true,
+    "endsWith": "ש",
+    "replacement": false,
+    "errors": []
+   }
+  },
+  "direction": {
+   "text": "١abc",
+   "inputRtl": false,
+   "painted": null
+  },
   "button": {
    "active": "BUTTON",
    "sent": 1,
@@ -619,10 +681,114 @@
    "drawCommands": 9,
    "nodes": 3,
    "requests": 2,
-   "usesDrawing": false,
+   "paintedCommands": 0,
    "labelWidth": 160,
-   "calls": 43
+   "calls": 51
   }
+ },
+ "keysOnly": {
+  "canvas": [
+   {
+    "after": "Tab",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "",
+    "sent": 0
+   },
+   {
+    "after": "typing",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "שלום abc",
+    "sent": 0
+   },
+   {
+    "after": "Tab",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 0
+   },
+   {
+    "after": "Enter",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Tab",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Shift+Tab",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Space",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 2
+   }
+  ],
+  "dom": [
+   {
+    "after": "Tab",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "",
+    "sent": 0
+   },
+   {
+    "after": "typing",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "שלום abc",
+    "sent": 0
+   },
+   {
+    "after": "Tab",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 0
+   },
+   {
+    "after": "Enter",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Tab",
+    "active": "INPUT",
+    "coreFocus": "textbox",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Shift+Tab",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 1
+   },
+   {
+    "after": "Space",
+    "active": "BUTTON",
+    "coreFocus": "button",
+    "value": "שלום abc",
+    "sent": 2
+   }
+  ]
  },
  "size": {
   "canvas": {
@@ -632,13 +798,13 @@
     "form.js",
     "form.wasm"
    ],
-   "raw": 19620,
-   "gzip": 7657,
+   "raw": 21043,
+   "gzip": 8237,
    "each": {
     "canvas.html": 1075,
-    "canvas.js": 3506,
-    "form.js": 5996,
-    "form.wasm": 9043
+    "canvas.js": 3683,
+    "form.js": 7274,
+    "form.wasm": 9011
    }
   },
   "dom": {
@@ -648,13 +814,13 @@
     "form.js",
     "form.wasm"
    ],
-   "raw": 17919,
-   "gzip": 7000,
+   "raw": 19269,
+   "gzip": 7562,
    "each": {
     "dom.html": 1070,
-    "dom.js": 1810,
-    "form.js": 5996,
-    "form.wasm": 9043
+    "dom.js": 1914,
+    "form.js": 7274,
+    "form.wasm": 9011
    }
   }
  }
