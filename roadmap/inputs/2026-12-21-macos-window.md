@@ -115,7 +115,12 @@ Landin frame is outside what Landin promises, and none was met.
   character, so the line after Return's `\r` was lost; it now splits
   bytes. Romaji `n` stays `n` until the next key, so the kana are `にほn`.
   On a Display P3 capture blue leaks into the other channels, so the
-  gradients are compared between squares of the same checker colour. A
+  gradients are compared between squares of the same checker colour.
+- The Mac was in use during the unlocked runs. An event through the HID
+  tap goes to whatever is in front, so the checker asks before each one
+  whether the program is active and its window topmost at the point, at
+  any layer, and otherwise withholds it and records why; two runs whose
+  window lost the focus withheld theirs and failed. A
   long line drew its caret past the image's row; drawing is now clipped
   to the image and the field's text to the field.
 - `refine fmt --check .` over the repository stops at a source that does

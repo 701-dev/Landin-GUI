@@ -67,7 +67,7 @@
       "source_before" : "com.apple.keylayout.German",
       "source_while_typing" : "com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese"
     },
-    "how" : "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
+    "how" : "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid, the committing Return through the HID tap when the pid's commits nothing (japanese_commit_path); setMarkedText: and insertText: logged by the program",
     "worked" : true
   },
   "keys_and_pointer" : {

@@ -104,39 +104,56 @@ var pid: pid_t = 0
 let source = CGEventSource(stateID: .privateState)
 
 // Whether an event through the HID tap would reach the program: it is the
-// active application and, for a point, its window is the frontmost there.
-// Anything else would go to whatever the person at the Mac is using.
-func programInFront(at point: CGPoint? = nil) -> Bool {
-    guard NSRunningApplication(processIdentifier: pid)?.isActive == true else { return false }
-    guard let point else { return true }
+// active application and the topmost visible window at the point, at any
+// layer (another application's floating panel included), is its own.
+// Anything else would go to whatever the person at the Mac is using.  It is
+// asked again right before each HID event, with nothing waited on between,
+// so only the instant between the test and the post is left open.
+var withheldBecause = ""
+func programInFront(at point: CGPoint) -> Bool {
+    guard NSRunningApplication(processIdentifier: pid)?.isActive == true else {
+        withheldBecause = "the program is not the active application"; return false
+    }
     guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                 kCGNullWindowID) as? [[String: Any]] else { return false }
-    for info in list where (info[kCGWindowLayer as String] as? Int) == 0 {
+    for info in list where ((info[kCGWindowAlpha as String] as? Double) ?? 1) > 0 {
         guard let b = info[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
         if CGRect(x: b["X"]!, y: b["Y"]!, width: b["Width"]!, height: b["Height"]!).contains(point) {
-            return (info[kCGWindowOwnerPID as String] as? Int32) == pid
+            if (info[kCGWindowOwnerPID as String] as? Int32) == pid { return true }
+            withheldBecause = "in front at \(point): \(info[kCGWindowOwnerName as String] ?? "?"), layer \(info[kCGWindowLayer as String] ?? "?")"
+            return false
         }
     }
+    withheldBecause = "no window at \(point)"
     return false
 }
 
 // A key posted to the program's pid, or with `hid` through the HID event
-// tap, which goes to the active application; the caller checks
-// programInFront() first.
-func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06, hid: Bool = false) {
+// tap, which goes to the active application's key window.  Through the tap
+// each event is sent only while the program is in front at the field;
+// false when one was withheld.
+@discardableResult
+func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06, hid: Bool = false) -> Bool {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
         event.flags = flags
-        if hid { event.post(tap: .cghidEventTap) } else { event.postToPid(pid) }
+        if hid {
+            guard programInFront(at: onScreen(24, 46)) else { return false }
+            event.post(tap: .cghidEventTap)
+        } else {
+            event.postToPid(pid)
+        }
         spin(pause)
     }
+    return true
 }
 
 // A click posted to the program's pid, or with `hid` through the HID event
-// tap, which moves the pointer and goes to the window under it; the caller
-// checks programInFront(at:) first.
-func click(at point: CGPoint, hid: Bool = false) {
-    if hid { CGWarpMouseCursorPosition(point); spin(0.1) }
+// tap, which moves the pointer and goes to the window under it.  Through the
+// tap each event is sent only while the program's window is in front at the
+// point; false when one was withheld.
+@discardableResult
+func click(at point: CGPoint, hid: Bool = false) -> Bool {
     for type in [CGEventType.leftMouseDown, .leftMouseUp] {
         let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
                             mouseButton: .left)!
@@ -144,9 +161,15 @@ func click(at point: CGPoint, hid: Bool = false) {
         event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(windowNumber))
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
                                    value: Int64(windowNumber))
-        if hid { event.post(tap: .cghidEventTap) } else { event.postToPid(pid) }
+        if hid {
+            guard programInFront(at: point) else { return false }
+            event.post(tap: .cghidEventTap)
+        } else {
+            event.postToPid(pid)
+        }
         spin(0.08)
     }
+    return true
 }
 
 // MARK: the window on the screen
@@ -333,7 +356,7 @@ if let frame = firstFrame {
         // square, and red rising to the right and green downwards, within a
         // bound.  Colour matching lets blue leak into the other channels, so
         // each square is compared with the one two squares back, which has
-        // the same blue.  The bound allows the lift seen at the darkest
+        // the same blue, and must be strictly brighter in its channel.  The bound allows the lift seen at the darkest
         // green: 41 on a capture tagged sRGB, 56 on one tagged Display P3.
         var worst = 0, samples = 0, parity = 0, rising = true
         var rows: [[(Int, Int)]] = []
@@ -346,10 +369,10 @@ if let frame = firstFrame {
                 let (er, eg, eb) = tilePixel(x, y)
                 worst = max(worst, abs(r - er), abs(g - eg), abs(b - eb)); samples += 1
                 if (b > 200) == (eb == 0xff) { parity += 1 }
-                if row.count >= 2, r < row[row.count - 2].0 { rising = false }
+                if row.count >= 2, r <= row[row.count - 2].0 { rising = false }
                 row.append((r, g))
             }
-            if rows.count >= 2, zip(rows[rows.count - 2], row).contains(where: { $0.1 > $1.1 }) { rising = false }
+            if rows.count >= 2, zip(rows[rows.count - 2], row).contains(where: { $0.1 >= $1.1 }) { rising = false }
             rows.append(row)
         }
         imageDetail["screen_capture_profile"] = image.colorSpace?.name.map { $0 as String } ?? "untagged"
@@ -406,18 +429,16 @@ let tabbedBack = waitFor(mark) { $0 == "event focus field" }
 mark = log.lines.count
 var clickPath = "pid"
 click(at: onScreen(64, 114))                    // the button's middle
+var notInFront: String { "; an HID event was withheld: \(withheldBecause)" }
 if waitFor(mark, timeout: 1, { $0.hasPrefix("event pointer") }) == nil {
-    if programInFront(at: onScreen(64, 114)) && programInFront(at: onScreen(24 + 80, 46)) {
-        clickPath = "hid"
-        click(at: onScreen(64, 114), hid: true)
-    } else {
-        clickPath = "pid; hid not tried: the program's window is not in front"
-    }
+    clickPath = "hid"
+    if !click(at: onScreen(64, 114), hid: true) { clickPath += notInFront }
 }
 let pointerPress = waitFor(mark) { $0.hasPrefix("event press") && $0.hasSuffix("via=pointer") }
 let pointerLine = log.lines[mark...].first { $0.hasPrefix("event pointer") }
 mark = log.lines.count
-click(at: onScreen(24 + 80, 46), hid: clickPath == "hid")   // inside the Hebrew run
+if !click(at: onScreen(24 + 80, 46), hid: clickPath.hasPrefix("hid")),   // inside the Hebrew run
+   !clickPath.contains("withheld") { clickPath += notInFront }
 let fieldClick = waitFor(mark) { $0.hasPrefix("event pointer") && $0.contains("target=field") }
 let keysWorked = typed != nil && deleted != nil && tabbed != nil && spacePress != nil && tabbedBack != nil
 let pointerWorked = pointerPress != nil && fieldClick != nil
@@ -481,12 +502,11 @@ if let japanese = sourceNamed(japaneseID, all: true) {
     key(36)                                     // return: commit
     var committed = waitFor(mark, timeout: 1, isCommit)
     if committed == nil {
-        if programInFront() {
-            commitPath = "hid"
-            key(36, hid: true)
+        commitPath = "hid"
+        if key(36, hid: true) {
             committed = waitFor(mark, timeout: 3, isCommit)
         } else {
-            commitPath = "pid; hid not tried: the program is not active"
+            commitPath += notInFront
         }
     }
     imeDetail["japanese_commit_path"] = commitPath
@@ -504,7 +524,7 @@ TISSelectInputSource(original)
 spin(0.3)
 imeDetail["kotoeri_was_enabled"] = parentWasEnabled || wasEnabled
 record("input_method", worked: deadKeyWorked && japaneseWorked,
-       how: "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
+       how: "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid, the committing Return through the HID tap when the pid's commits nothing (japanese_commit_path); setMarkedText: and insertText: logged by the program",
        detail: imeDetail)
 
 // The field's room: 256 bytes of UTF-8.  Filled to 255 with `a`, a
