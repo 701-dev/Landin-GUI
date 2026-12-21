@@ -1,0 +1,151 @@
+-- The program's start: classes, the window and its accessible button, then
+-- AppKit's loop, which never returns to Landin but through the methods.
+import platform/c
+
+-- The button as VoiceOver sees it: an accessibility element of its own
+-- class, whose press and focus the program answers.
+extern(c) button_press: (self: usize, cmd: usize) -> (done: bool) =
+    if not focus_on_button then set_focus(true) end if
+    press("accessibility")
+    done = true
+end button_press
+
+extern(c) button_focused: (self: usize, cmd: usize) -> (yes: bool) =
+    yes = focus_on_button
+end button_focused
+
+extern(c) view_focused_element: (self: usize, cmd: usize) -> (element: usize) =
+    element = self
+    if focus_on_button then element = button_element end if
+end view_focused_element
+
+-- A hit test on the screen finds the button inside its frame, else the view.
+extern(c) view_hit_test: (self: usize, cmd: usize, at: point) -> (element: usize) =
+    send_frame := send_get_rect(usize(msg_send))
+    frame := send_frame(button_element, selector("accessibilityFrame"))
+    element = self
+    if at.x >= frame.origin.x and at.x < frame.origin.x + frame.size.width and at.y >= frame.origin.y
+      and at.y < frame.origin.y + frame.size.height then
+        element = button_element
+    end if
+end view_hit_test
+
+make_view_class: () -> (cls: usize) =
+    cls = allocate_class_pair(class_named("NSView"), "LandinTrialView", 0)
+    add_method(cls, "drawRect:", usize(view_draw), "v@:{CGRect={CGPoint=dd}{CGSize=dd}}")
+    add_method(cls, "acceptsFirstResponder", usize(view_accepts), "B@:")
+    add_method(cls, "keyDown:", usize(view_key_down), "v@:@")
+    add_method(cls, "mouseDown:", usize(view_mouse_down), "v@:@")
+    add_method(cls, "insertText:replacementRange:", usize(input_insert), "v@:@{_NSRange=QQ}")
+    add_method(cls, "setMarkedText:selectedRange:replacementRange:", usize(input_set_marked),
+               "v@:@{_NSRange=QQ}{_NSRange=QQ}")
+    add_method(cls, "unmarkText", usize(input_unmark), "v@:")
+    add_method(cls, "selectedRange", usize(input_selected_range), "{_NSRange=QQ}@:")
+    add_method(cls, "markedRange", usize(input_marked_range), "{_NSRange=QQ}@:")
+    add_method(cls, "hasMarkedText", usize(input_has_marked), "B@:")
+    add_method(cls, "attributedSubstringForProposedRange:actualRange:", usize(input_substring),
+               "@@:{_NSRange=QQ}^{_NSRange=QQ}")
+    add_method(cls, "validAttributesForMarkedText", usize(input_valid_attributes), "@@:")
+    add_method(cls, "firstRectForCharacterRange:actualRange:", usize(input_first_rect),
+               "{CGRect={CGPoint=dd}{CGSize=dd}}@:{_NSRange=QQ}^{_NSRange=QQ}")
+    add_method(cls, "characterIndexForPoint:", usize(input_character_index), "Q@:{CGPoint=dd}")
+    add_method(cls, "doCommandBySelector:", usize(input_command), "v@::")
+    add_method(cls, "accessibilityFocusedUIElement", usize(view_focused_element), "@@:")
+    add_method(cls, "accessibilityHitTest:", usize(view_hit_test), "@@:{CGPoint=dd}")
+    if not class_add_protocol(cls, get_protocol("NSTextInputClient")) then
+        _ = dprintf(2, "window: NSTextInputClient not adopted\n")
+    end if
+    register_class_pair(cls)
+end make_view_class
+
+make_button_class: () -> (cls: usize) =
+    cls = allocate_class_pair(class_named("NSAccessibilityElement"), "LandinTrialButton", 0)
+    add_method(cls, "accessibilityPerformPress", usize(button_press), "B@:")
+    add_method(cls, "isAccessibilityFocused", usize(button_focused), "B@:")
+    register_class_pair(cls)
+end make_button_class
+
+-- The button's box in the view's coordinates, whose origin is bottom left.
+button_in_view: () -> (box: rect) =
+    box = (origin: (x: f64(button_box.x), y: f64(height - button_box.y - button_box.h)),
+           size: (width: f64(button_box.w), height: f64(button_box.h)))
+end button_in_view
+
+-- Report how CoreText laid out the field's first line: its runs with their
+-- direction, and the caret's x at each UTF-16 index.
+report_layout: () -> none =
+    line := make_line(initial_text, font)
+    mut ascent: f64 = 0.0
+    mut descent: f64 = 0.0
+    mut leading: f64 = 0.0
+    line_bounds := ct_line_bounds_t(fns.line_bounds)
+    line_width := line_bounds(line, addr ascent, addr descent, addr leading)
+    _ = dprintf(1, "text width=%.2f ascent=%.2f descent=%.2f\n", line_width, ascent, descent)
+    line_runs := ct_line_runs_t(fns.line_runs)
+    runs := line_runs(line)
+    array_count := cf_array_count_t(fns.array_count)
+    count := array_count(runs)
+    for at in isize(0)..<count do
+        array_at := cf_array_at_t(fns.array_at)
+        run := array_at(runs, at)
+        run_status := ct_run_status_t(fns.run_status)
+        status := run_status(run)
+        run_range := ct_run_range_t(fns.run_range)
+        span := run_range(run)
+        mut direction: cstring = "ltr"
+        if (status & run_right_to_left) <> 0 then direction = "rtl" end if
+        _ = dprintf(1, "text run=%d direction=%s start=%d length=%d\n", i64(at), direction,
+                    i64(span.location), i64(span.length))
+    end for
+    units := utf16_length(initial_text)
+    for at in usize(0)..units do
+        _ = dprintf(1, "text offset index=%d x=%.2f\n", i64(at), offset_of(line, at))
+    end for
+    release(line)
+end report_layout
+
+public main: () -> (code: i32) =
+    code = 0
+    load_frameworks()
+    find_functions()
+    make_bitmap()
+    attributed_class = class_named("NSAttributedString")
+    fns.post_notification = sym("NSAccessibilityPostNotification")
+    focus_changed_name = constant("NSAccessibilityFocusedUIElementChangedNotification")
+    for at in usize(0)..<lenof initial_text do committed[at] = initial_text[at] end for
+    committed_length = lenof initial_text
+    report_layout()
+    app := msg(class_named("NSApplication"), "sharedApplication")
+    send_integer := send_i(usize(msg_send))
+    _ = send_integer(app, selector("setActivationPolicy:"), 0)
+    view_class := make_view_class()
+    button_class := make_button_class()
+    frame: rect = (origin: (x: 200.0, y: 300.0), size: (width: f64(width), height: f64(height)))
+    make_window := send_window(usize(msg_send))
+    window = make_window(msg(class_named("NSWindow"), "alloc"),
+                         selector("initWithContentRect:styleMask:backing:defer:"), frame, 7, 2,
+                         false)
+    _ = msg_1(window, "setTitle:", ns_text("Landin window trial"))
+    _ = msg_1(window, "setReleasedWhenClosed:", 0)
+    view = msg(msg(view_class, "alloc"), "init")
+    _ = msg_1(window, "setContentView:", view)
+    -- The button for VoiceOver: role, name, frame in its parent, parent.
+    make_element := send_element(usize(msg_send))
+    button_element = make_element(button_class,
+                                  selector("accessibilityElementWithRole:frame:label:parent:"),
+                                  constant("NSAccessibilityButtonRole"), button_in_view(),
+                                  ns_text("Send"), view)
+    _ = msg(button_element, "retain")
+    send_box := send_rect(usize(msg_send))
+    send_box(button_element, selector("setAccessibilityFrameInParentSpace:"),
+             button_in_view())
+    _ = msg_1(view, "setAccessibilityChildren:",
+              msg_1(class_named("NSArray"), "arrayWithObject:", button_element))
+    _ = msg_1(window, "makeFirstResponder:", view)
+    _ = msg_1(window, "makeKeyAndOrderFront:", 0)
+    send_bool := send_flag(usize(msg_send))
+    send_bool(app, selector("activateIgnoringOtherApps:"), true)
+    number := msg(window, "windowNumber")
+    _ = dprintf(1, "ready pid=%d window=%d\n", getpid(), i64(number))
+    _ = msg(app, "run")
+end main

@@ -1,0 +1,263 @@
+-- The frame: a software image the program fills, with the line of text
+-- laid out and drawn into the same image by CoreText.
+import platform/c
+
+-- The window's content, in points, and the image's pixels per point.
+width: usize = 480
+height: usize = 160
+scale: usize = 2
+image_width: usize = 960
+image_height: usize = 320
+pixel_count: usize = 307_200
+
+-- 0xAARRGGBB words, premultiplied, top row first.
+mut pixels: [pixel_count]u32 = zeroed
+
+-- Theme tokens.
+background: u32 = 0xffdddddd
+field_fill: u32 = 0xffffffff
+edge: u32 = 0xff000000
+button_fill: u32 = 0xffeeeeee
+focus_ring: u32 = 0xff3366cc
+caret_ink: u32 = 0xff000000
+mark_ink: u32 = 0xff333333
+
+-- Boxes, in points from the top left.
+box: type = struct
+    x: usize
+    y: usize
+    w: usize
+    h: usize
+end box
+
+field_box: box = (x: 16, y: 24, w: 360, h: 44)
+button_box: box = (x: 16, y: 96, w: 96, h: 36)
+tile_box: box = (x: 392, y: 24, w: 72, h: 108)
+-- The baseline of the field's text, in points from the top.
+text_left: usize = 24
+text_baseline: usize = 52
+label_left: usize = 46
+label_baseline: usize = 119
+
+-- C function types of CoreFoundation, CoreGraphics and CoreText.
+cf_release_t: type = extern(c) (object: usize) -> none
+cf_string_create_t: type = extern(c)
+    (allocator: usize, bytes: ptr u8, count: isize, encoding: u32, external: bool) -> (text: usize)
+cf_string_length_t: type = extern(c) (text: usize) -> (count: isize)
+cf_dictionary_create_t: type = extern(c)
+    (allocator: usize, keys: ptr usize, values: ptr usize, count: isize, key_callbacks: usize,
+     value_callbacks: usize) -> (dictionary: usize)
+cf_attributed_create_t: type = extern(c)
+    (allocator: usize, text: usize, attributes: usize) -> (attributed: usize)
+cf_array_count_t: type = extern(c) (array: usize) -> (count: isize)
+cf_array_at_t: type = extern(c) (array: usize, at: isize) -> (item: usize)
+cg_color_space_t: type = extern(c) (name: usize) -> (space: usize)
+cg_bitmap_create_t: type = extern(c)
+    (data: ptr mut u32, w: usize, h: usize, bits: usize, row: usize, space: usize, info: u32)
+    -> (context: usize)
+cg_bitmap_image_t: type = extern(c) (context: usize) -> (image: usize)
+cg_draw_image_t: type = extern(c) (context: usize, where: rect, image: usize) -> none
+cg_scale_t: type = extern(c) (context: usize, sx: f64, sy: f64) -> none
+cg_text_position_t: type = extern(c) (context: usize, x: f64, y: f64) -> none
+cg_interpolation_t: type = extern(c) (context: usize, quality: i32) -> none
+ct_font_t: type = extern(c) (name: usize, size: f64, matrix: usize) -> (font: usize)
+ct_line_t: type = extern(c) (attributed: usize) -> (line: usize)
+ct_line_draw_t: type = extern(c) (line: usize, context: usize) -> none
+ct_line_bounds_t: type = extern(c)
+    (line: usize, ascent: ptr mut f64, descent: ptr mut f64, leading: ptr mut f64) -> (width: f64)
+ct_line_offset_t: type = extern(c) (line: usize, at: isize, secondary: usize) -> (x: f64)
+ct_line_index_t: type = extern(c) (line: usize, position: point) -> (at: isize)
+ct_line_runs_t: type = extern(c) (line: usize) -> (runs: usize)
+ct_run_status_t: type = extern(c) (run: usize) -> (status: u32)
+ct_run_range_t: type = extern(c) (run: usize) -> (span: range)
+
+utf8_encoding: u32 = 0x0800_0100
+-- kCGImageAlphaPremultipliedFirst with kCGBitmapByteOrder32Little.
+pixel_format: u32 = 0x2002
+run_right_to_left: u32 = 1
+
+api: type = struct
+    release: usize
+    string_create: usize
+    string_length: usize
+    dictionary_create: usize
+    attributed_create: usize
+    array_count: usize
+    array_at: usize
+    color_space: usize
+    bitmap_create: usize
+    bitmap_image: usize
+    draw_image: usize
+    scale_ctm: usize
+    text_position: usize
+    interpolation: usize
+    font_create: usize
+    line_create: usize
+    line_draw: usize
+    line_bounds: usize
+    line_offset: usize
+    line_index: usize
+    line_runs: usize
+    run_status: usize
+    run_range: usize
+    key_callbacks: usize
+    value_callbacks: usize
+    font_key: usize
+    srgb_name: usize
+    post_notification: usize
+end api
+
+mut fns: api = zeroed
+mut bitmap: usize = 0
+mut font: usize = 0
+mut label_font: usize = 0
+
+find_functions: () -> none =
+    fns.release = sym("CFRelease")
+    fns.string_create = sym("CFStringCreateWithBytes")
+    fns.string_length = sym("CFStringGetLength")
+    fns.dictionary_create = sym("CFDictionaryCreate")
+    fns.attributed_create = sym("CFAttributedStringCreate")
+    fns.array_count = sym("CFArrayGetCount")
+    fns.array_at = sym("CFArrayGetValueAtIndex")
+    fns.color_space = sym("CGColorSpaceCreateWithName")
+    fns.srgb_name = constant("kCGColorSpaceSRGB")
+    fns.bitmap_create = sym("CGBitmapContextCreate")
+    fns.bitmap_image = sym("CGBitmapContextCreateImage")
+    fns.draw_image = sym("CGContextDrawImage")
+    fns.scale_ctm = sym("CGContextScaleCTM")
+    fns.text_position = sym("CGContextSetTextPosition")
+    fns.interpolation = sym("CGContextSetInterpolationQuality")
+    fns.font_create = sym("CTFontCreateWithName")
+    fns.line_create = sym("CTLineCreateWithAttributedString")
+    fns.line_draw = sym("CTLineDraw")
+    fns.line_bounds = sym("CTLineGetTypographicBounds")
+    fns.line_offset = sym("CTLineGetOffsetForStringIndex")
+    fns.line_index = sym("CTLineGetStringIndexForPosition")
+    fns.line_runs = sym("CTLineGetGlyphRuns")
+    fns.run_status = sym("CTRunGetStatus")
+    fns.run_range = sym("CTRunGetStringRange")
+    -- Data, not functions: the address of each is what is passed.
+    fns.key_callbacks = sym("kCFTypeDictionaryKeyCallBacks")
+    fns.value_callbacks = sym("kCFTypeDictionaryValueCallBacks")
+    fns.font_key = constant("kCTFontAttributeName")
+end find_functions
+
+release: (object: usize) -> none =
+    f := cf_release_t(fns.release)
+    f(object)
+end release
+
+-- A CFString of UTF-8 bytes; the caller releases it.
+cf_text: (bytes: []u8) -> (text: usize) =
+    f := cf_string_create_t(fns.string_create)
+    if lenof bytes == 0 then
+        empty: []u8 = " "
+        text = f(0, addr empty[0], 0, utf8_encoding, false)
+    else
+        text = f(0, addr bytes[0], isize(lenof bytes), utf8_encoding, false)
+    end if
+end cf_text
+
+-- The bitmap context over `pixels`, scaled so that it draws in points, and
+-- the fonts.
+make_bitmap: () -> none =
+    -- sRGB, the space the theme tokens are written in.
+    space_named := cg_color_space_t(fns.color_space)
+    space := space_named(fns.srgb_name)
+    create := cg_bitmap_create_t(fns.bitmap_create)
+    bitmap = create(addr pixels[0], image_width, image_height, 8, image_width * 4, space,
+                    pixel_format)
+    release(space)
+    scale_ctm := cg_scale_t(fns.scale_ctm)
+    scale_ctm(bitmap, f64(scale), f64(scale))
+    font_create := ct_font_t(fns.font_create)
+    family := cf_text("Helvetica")
+    font = font_create(family, 18.0, 0)
+    label_font = font_create(family, 14.0, 0)
+    release(family)
+end make_bitmap
+
+-- A CTLine of `bytes` in `with_font`; the caller releases it.
+make_line: (bytes: []u8, with_font: usize) -> (line: usize) =
+    text := cf_text(bytes)
+    mut keys: [1]usize = [fns.font_key]
+    mut values: [1]usize = [with_font]
+    dictionary_create := cf_dictionary_create_t(fns.dictionary_create)
+    dictionary := dictionary_create(0, addr keys[0], addr values[0], 1,
+                                    fns.key_callbacks,
+                                    fns.value_callbacks)
+    attributed_create := cf_attributed_create_t(fns.attributed_create)
+    attributed := attributed_create(0, text, dictionary)
+    line_create := ct_line_t(fns.line_create)
+    line = line_create(attributed)
+    release(attributed)
+    release(dictionary)
+    release(text)
+end make_line
+
+fill: (where: box, colour: u32) -> none =
+    for y in where.y * scale..<(where.y + where.h) * scale do
+        for x in where.x * scale..<(where.x + where.w) * scale do
+            pixels[y * image_width + x] = colour
+        end for
+    end for
+end fill
+
+-- A frame `thickness` points wide inside `where`.
+outline: (where: box, thickness: usize, colour: u32) -> none =
+    fill((x: where.x, y: where.y, w: where.w, h: thickness), colour)
+    fill((x: where.x, y: where.y + where.h - thickness, w: where.w, h: thickness), colour)
+    fill((x: where.x, y: where.y, w: thickness, h: where.h), colour)
+    fill((x: where.x + where.w - thickness, y: where.y, w: thickness, h: where.h), colour)
+end outline
+
+-- The pixel the tile holds at (x, y) of the image: a pattern the check
+-- recomputes.
+tile_pixel: (x: usize, y: usize) -> (colour: u32) =
+    red := u32((x * 255) / (image_width - 1))
+    green := u32((y * 255) / (image_height - 1))
+    mut blue: u32 = 0x80
+    if ((x / 16) + (y / 16)) % 2 == 0 then blue = 0xff end if
+    colour = 0xff00_0000 | (red << 16) | (green << 8) | blue
+end tile_pixel
+
+draw_tile: () -> none =
+    for y in tile_box.y * scale..<(tile_box.y + tile_box.h) * scale do
+        for x in tile_box.x * scale..<(tile_box.x + tile_box.w) * scale do
+            pixels[y * image_width + x] = tile_pixel(x, y)
+        end for
+    end for
+end draw_tile
+
+-- A line's x offset of the UTF-16 index `at`, in points.
+offset_of: (line: usize, at: usize) -> (x: f64) =
+    line_offset := ct_line_offset_t(fns.line_offset)
+    x = line_offset(line, isize(at), 0)
+end offset_of
+
+-- Draw `line` with its origin at (left, baseline), in points from the top.
+draw_line: (line: usize, left: usize, baseline: usize) -> none =
+    position := cg_text_position_t(fns.text_position)
+    position(bitmap, f64(left), f64(height - baseline))
+    line_draw := ct_line_draw_t(fns.line_draw)
+    line_draw(line, bitmap)
+end draw_line
+
+-- A vertical bar one point wide at x points right of `left`.
+bar: (left: usize, x: f64, top: usize, tall: usize, colour: u32) -> none =
+    mut at: usize = left
+    if x > 0.0 then at = left + usize(x) end if
+    fill((x: at, y: top, w: 1, h: tall), colour)
+end bar
+
+-- Put the image on the view's context, filling `bounds`.
+present: (target: usize, bounds: rect) -> none =
+    bitmap_image := cg_bitmap_image_t(fns.bitmap_image)
+    image := bitmap_image(bitmap)
+    interpolation := cg_interpolation_t(fns.interpolation)
+    interpolation(target, 1)
+    draw_image := cg_draw_image_t(fns.draw_image)
+    draw_image(target, bounds, image)
+    release(image)
+end present

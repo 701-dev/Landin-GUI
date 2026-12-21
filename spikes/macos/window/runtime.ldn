@@ -1,0 +1,153 @@
+-- The Objective-C runtime and the frameworks, reached over the C boundary.
+--
+-- libobjc is a plain library and links by linker.library.  AppKit,
+-- CoreText, CoreGraphics and CoreFoundation are frameworks, which
+-- linker.library cannot name (cases/framework), so they are loaded by
+-- dlopen and every function and constant is found by dlsym.
+import platform/c
+
+linker.library("objc")
+
+extern(c) link(symbol: "objc_getClass") get_class: (name: cstring) -> (cls: usize)
+extern(c) link(symbol: "objc_getProtocol") get_protocol: (name: cstring) -> (protocol: usize)
+extern(c) link(symbol: "sel_registerName") selector: (name: cstring) -> (sel: usize)
+extern(c) link(symbol: "objc_msgSend") msg_send: (self: usize, op: usize) -> (result: usize)
+extern(c) link(symbol: "objc_allocateClassPair") allocate_class_pair:
+    (superclass: usize, name: cstring, extra: usize) -> (cls: usize)
+extern(c) link(symbol: "objc_registerClassPair") register_class_pair: (cls: usize) -> none
+extern(c) link(symbol: "object_getClassName") class_name_of: (object: usize) -> (name: cstring)
+extern(c) link(symbol: "class_addMethod") class_add_method:
+    (cls: usize, name: usize, imp: usize, types: cstring) -> (added: bool)
+extern(c) link(symbol: "class_addProtocol") class_add_protocol:
+    (cls: usize, protocol: usize) -> (added: bool)
+
+extern(c) dlopen: (path: cstring, mode: i32) -> (handle: usize)
+extern(c) dlsym: (handle: usize, name: cstring) -> (address: usize)
+extern(c) dprintf: (fd: i32, format: cstring, ...) -> (written: i32)
+extern(c) abort: () -> none
+
+-- dlsym's RTLD_DEFAULT: every image loaded so far.
+rtld_default: usize = 0xffff_ffff_ffff_fffe
+rtld_now: i32 = 2
+
+point: type = layout(c) struct
+    x: f64
+    y: f64
+end point
+
+extent: type = layout(c) struct
+    width: f64
+    height: f64
+end extent
+
+rect: type = layout(c) struct
+    origin: point
+    size: extent
+end rect
+
+-- NSRange; CFRange has the same layout with signed fields.
+range: type = layout(c) struct
+    location: u64
+    length: u64
+end range
+
+not_found: u64 = 0x7fff_ffff_ffff_ffff
+
+-- Load the frameworks the program uses.  AppKit brings Foundation,
+-- CoreGraphics, CoreText and CoreFoundation with it.
+load_frameworks: () -> none =
+    handle := dlopen("/System/Library/Frameworks/AppKit.framework/AppKit", rtld_now)
+    if handle == 0 then
+        _ = dprintf(2, "window: AppKit did not load\n")
+        abort()
+    end if
+end load_frameworks
+
+-- The address of a C function or datum in the loaded frameworks.
+sym: (name: cstring) -> (address: usize) =
+    address = dlsym(rtld_default, name)
+    if address == 0 then
+        _ = dprintf(2, "window: no symbol %s\n", name)
+        abort()
+    end if
+end sym
+
+-- The value of a framework's constant object, such as kCTFontAttributeName:
+-- the symbol is the address of a pointer-sized datum, which Landin cannot
+-- import by name (cases/data_symbol).
+constant: (name: cstring) -> (value: usize) =
+    cell: ptr usize = ptr(sym(name))
+    value = cell.val
+end constant
+
+-- objc_msgSend has one symbol and a signature per message, so each
+-- signature is a C function type applied to its address; a second
+-- declaration of the symbol with another signature is refused
+-- (cases/msgsend_signatures).
+send_0: type = extern(c) (self: usize, op: usize) -> (result: usize)
+send_1: type = extern(c) (self: usize, op: usize, a: usize) -> (result: usize)
+send_2: type = extern(c) (self: usize, op: usize, a: usize, b: usize) -> (result: usize)
+send_i: type = extern(c) (self: usize, op: usize, a: isize) -> (result: usize)
+send_flag: type = extern(c) (self: usize, op: usize, a: bool) -> none
+send_is: type = extern(c) (self: usize, op: usize) -> (yes: bool)
+send_is_1: type = extern(c) (self: usize, op: usize, a: usize) -> (yes: bool)
+send_text: type = extern(c) (self: usize, op: usize, a: cstring) -> (result: usize)
+send_utf8: type = extern(c) (self: usize, op: usize) -> (text: cstring)
+send_rect: type = extern(c) (self: usize, op: usize, a: rect) -> none
+send_get_rect: type = extern(c) (self: usize, op: usize) -> (result: rect)
+send_rect_to_rect: type = extern(c) (self: usize, op: usize, a: rect) -> (result: rect)
+send_rect_view: type = extern(c) (self: usize, op: usize, a: rect, view: usize) -> (result: rect)
+send_point_view: type = extern(c) (self: usize, op: usize, a: point, view: usize) -> (result: point)
+send_get_point: type = extern(c) (self: usize, op: usize) -> (result: point)
+send_point: type = extern(c) (self: usize, op: usize, a: point) -> (result: usize)
+send_get_u16: type = extern(c) (self: usize, op: usize) -> (result: u16)
+send_get_f64: type = extern(c) (self: usize, op: usize) -> (result: f64)
+send_window: type = extern(c)
+    (self: usize, op: usize, frame: rect, style: u64, backing: u64, later: bool) -> (result: usize)
+send_element: type = extern(c)
+    (self: usize, op: usize, role: usize, frame: rect, label: usize, parent: usize) -> (result: usize)
+
+msg: (receiver: usize, name: cstring) -> (result: usize) =
+    result = msg_send(receiver, selector(name))
+end msg
+
+msg_1: (receiver: usize, name: cstring, a: usize) -> (result: usize) =
+    send := send_1(usize(msg_send))
+    result = send(receiver, selector(name), a)
+end msg_1
+
+msg_2: (receiver: usize, name: cstring, a: usize, b: usize) -> (result: usize) =
+    send := send_2(usize(msg_send))
+    result = send(receiver, selector(name), a, b)
+end msg_2
+
+msg_is: (receiver: usize, name: cstring) -> (yes: bool) =
+    send := send_is(usize(msg_send))
+    yes = send(receiver, selector(name))
+end msg_is
+
+msg_is_1: (receiver: usize, name: cstring, a: usize) -> (yes: bool) =
+    send := send_is_1(usize(msg_send))
+    yes = send(receiver, selector(name), a)
+end msg_is_1
+
+class_named: (name: cstring) -> (cls: usize) =
+    cls = get_class(name)
+    if cls == 0 then
+        _ = dprintf(2, "window: no class %s\n", name)
+        abort()
+    end if
+end class_named
+
+-- An NSString of a literal.
+ns_text: (value: cstring) -> (text: usize) =
+    send := send_text(usize(msg_send))
+    text = send(class_named("NSString"), selector("stringWithUTF8String:"), value)
+end ns_text
+
+add_method: (cls: usize, name: cstring, imp: usize, types: cstring) -> none =
+    if not class_add_method(cls, selector(name), imp, types) then
+        _ = dprintf(2, "window: method %s not added\n", name)
+        abort()
+    end if
+end add_method

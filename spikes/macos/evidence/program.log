@@ -1,0 +1,65 @@
+text width=136.92 ascent=17.40 descent=4.14
+text run=0 direction=ltr start=0 length=7
+text run=1 direction=rtl start=7 length=4
+text run=2 direction=ltr start=11 length=4
+text offset index=0 x=0.00
+text offset index=1 x=10.01
+text offset index=2 x=20.02
+text offset index=3 x=30.03
+text offset index=4 x=40.04
+text offset index=5 x=44.04
+text offset index=6 x=54.05
+text offset index=7 x=59.05
+text offset index=8 x=87.02
+text offset index=9 x=77.42
+text offset index=10 x=71.67
+text offset index=11 x=59.05
+text offset index=12 x=104.92
+text offset index=13 x=118.92
+text offset index=14 x=131.92
+text offset index=15 x=136.92
+ready pid=96236 window=71480
+event frame count=1
+access role=AXButton name=Send frame=216,328,96,36 hit=LandinTrialButton view_children=1
+event key code=0 chars=a
+event inserted text=a field=Landin שלום GUIa
+event frame count=2
+event key code=1 chars=s
+event inserted text=s field=Landin שלום GUIas
+event frame count=3
+event key code=51 chars=
+event deleted field=Landin שלום GUIa
+event frame count=4
+event key code=48 chars=	
+event focus button
+event frame count=5
+event key code=49 chars= 
+event press count=1 via=keys
+event frame count=6
+event key code=48 chars=	
+event focus field
+event frame count=7
+event key code=10 chars=
+event key code=0 chars=â
+event inserted text=â field=Landin שלום GUIaâ
+event frame count=8
+event key code=45 chars=n
+event inserted text=n field=Landin שלום GUIaân
+event frame count=9
+event key code=34 chars=i
+event inserted text=i field=Landin שלום GUIaâni
+event frame count=10
+event key code=4 chars=h
+event inserted text=h field=Landin שלום GUIaânih
+event frame count=11
+event key code=31 chars=o
+event inserted text=o field=Landin שלום GUIaâniho
+event frame count=12
+event key code=45 chars=n
+event inserted text=n field=Landin שלום GUIaânihon
+event frame count=13
+event key code=49 chars= 
+event inserted text=  field=Landin שלום GUIaânihon 
+event frame count=14
+event key code=36 chars=
+event command ignored

@@ -1,0 +1,15 @@
+-- A defect met on the way: a mutable module value that starts at zero and
+-- holds a real address by the time it is used is taken for a known zero,
+-- and the C function value made from it is refused with L0335.  The trial
+-- keeps its addresses in the fields of a zeroed struct, which pass.
+extern(c) link(symbol: "abs") c_abs: (value: i32) -> (result: i32)
+
+abs_t: type = extern(c) (value: i32) -> (result: i32)
+
+mut found: usize = 0
+
+public main: () -> (code: i32) =
+    found = usize(c_abs)
+    f := abs_t(found)
+    code = f(0)
+end main

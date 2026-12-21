@@ -1,0 +1,12 @@
+-- What the trial lacked: linking a macOS framework.  linker.library is
+-- the C driver's -lNAME, and a framework is no libNAME, so AppKit is
+-- refused with L0509; there is no directive for the driver's -framework.
+-- The trial loads AppKit with dlopen and finds each function with dlsym.
+linker.library("AppKit")
+
+extern(c) link(symbol: "NSApplicationLoad") application_load: () -> (loaded: bool)
+
+public main: () -> (code: i32) =
+    code = 0
+    if not application_load() then code = 1 end if
+end main

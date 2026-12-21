@@ -211,7 +211,7 @@ Two trials, each ending in a decision and a dated input under
 
 ### R2.10 — A window on macOS, driven from Landin
 
-Status: planned
+Status: complete
 Depends on: R1.20
 
 Find out whether the macOS layer can be written in Landin alone. A Landin
@@ -226,6 +226,15 @@ Exit evidence: the program and its build command under `spikes/macos/`,
 an input that says for each of the six parts whether it worked and how
 it was checked, and a decision on whether the layer is Landin alone or
 needs a shim in C or Objective-C.
+
+Done: `spikes/macos/` holds the program, Landin alone over libobjc and
+AppKit loaded by `dlopen`, its own package, with `build.sh` and
+`check.sh`, whose Swift checker drives it into `evidence/results.json`.
+The input `roadmap/inputs/2026-12-21-macos-window.md` gives the six
+parts: window, image, CoreText's rtl run, keys and dead-key composition
+worked; pointer, Japanese input and the button's tree went unchecked on
+a locked screen (Q-52). `cases/run.sh` holds what Landin lacked (Q-53).
+D-56: no shim. SR-54: stale `refine` on PATH.
 
 ### R2.20 — Drawing, text and accessibility in the browser
 
@@ -259,3 +268,5 @@ imports, Q-33 and SR-34 hold the real reader.
 
 Claimed when both trials have their decisions: the platform layer's
 shape on macOS and in the browser is then settled by evidence.
+
+Claimed: 2026-12-21

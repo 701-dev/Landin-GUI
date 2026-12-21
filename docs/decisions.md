@@ -21,3 +21,4 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-14](decisions/D-14.md) | A frame's output is a display list | yes |
 | [D-16](decisions/D-16.md) | The gate calls each tool through a wrapper that falls back to the pinned environment | yes |
 | [D-36](decisions/D-36.md) | In the browser the library draws on a canvas, with a parallel tree of elements and a real input element | yes |
+| [D-56](decisions/D-56.md) | On macOS the layer is written in Landin alone, through the Objective-C runtime, with no shim in C or Objective-C | yes |

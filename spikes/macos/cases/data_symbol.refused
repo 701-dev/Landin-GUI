@@ -1,0 +1,12 @@
+-- What the trial lacked: importing a C datum by name.  Frameworks export
+-- constants as data, kCTFontAttributeName and NSAccessibilityButtonRole
+-- among them; extern(c) declares only functions, so this is refused with
+-- L0103.  The trial finds the datum's address with dlsym and reads it
+-- through a pointer made from that address.  Kept as .refused because it
+-- does not parse, which refine fmt --check over the repository would stop at.
+extern(c) link(symbol: "kCFTypeArrayCallBacks") array_callbacks: usize
+
+public main: () -> (code: i32) =
+    code = 0
+    if array_callbacks == 0 then code = 1 end if
+end main

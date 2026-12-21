@@ -1,0 +1,109 @@
+-- NSTextInputClient: how an input method gives the field composed text.
+import platform/c
+
+extern(c) input_insert: (self: usize, cmd: usize, text: usize, replacement: range) -> none =
+    mut room: [field_room]u8 = zeroed
+    (count: count, fits: fits) := copy_text(text, room[0..<field_room - committed_length])
+    if not fits then
+        _ = dprintf(1, "event refused insert\n")
+        return
+    end if
+    for at in usize(0)..<count do committed[committed_length + at] = room[at] end for
+    committed_length += count
+    marked_length = 0
+    _ = dprintf(1, "event inserted text=%.*s field=%.*s\n", i32(count), addr room[0],
+                i32(committed_length), addr committed[0])
+    redraw()
+end input_insert
+
+extern(c) input_set_marked:
+    (self: usize, cmd: usize, text: usize, selected: range, replacement: range) -> none =
+    (count: count, fits: fits) := copy_text(text, marked[0..<marked_room])
+    if not fits then
+        _ = dprintf(1, "event refused marked\n")
+        return
+    end if
+    marked_length = count
+    marked_selection = selected
+    _ = dprintf(1, "event marked text=%.*s selected=%d,%d\n", i32(count), addr marked[0],
+                i64(selected.location), i64(selected.length))
+    redraw()
+end input_set_marked
+
+extern(c) input_unmark: (self: usize, cmd: usize) -> none =
+    -- The composition is kept as typed.
+    for at in usize(0)..<marked_length do
+        if committed_length < field_room then
+            committed[committed_length] = marked[at]
+            committed_length += 1
+        end if
+    end for
+    marked_length = 0
+    _ = dprintf(1, "event unmarked\n")
+    redraw()
+end input_unmark
+
+extern(c) input_selected_range: (self: usize, cmd: usize) -> (selection: range) =
+    start := utf16_length(committed[0..<committed_length])
+    if marked_length > 0 then
+        selection = (location: u64(start) + marked_selection.location,
+                     length: marked_selection.length)
+    else
+        selection = (location: u64(start), length: 0)
+    end if
+end input_selected_range
+
+extern(c) input_marked_range: (self: usize, cmd: usize) -> (marking: range) =
+    if marked_length == 0 then
+        marking = (location: not_found, length: 0)
+    else
+        marking = (location: u64(utf16_length(committed[0..<committed_length])),
+                   length: u64(utf16_length(marked[0..<marked_length])))
+    end if
+end input_marked_range
+
+extern(c) input_has_marked: (self: usize, cmd: usize) -> (yes: bool) =
+    yes = marked_length > 0
+end input_has_marked
+
+extern(c) input_substring: (self: usize, cmd: usize, proposed: range, actual: usize) -> (text: usize) =
+    text = 0
+end input_substring
+
+extern(c) input_valid_attributes: (self: usize, cmd: usize) -> (names: usize) =
+    names = msg(class_named("NSArray"), "array")
+end input_valid_attributes
+
+-- Where the candidate window goes: the caret's box, on the screen.
+extern(c) input_first_rect: (self: usize, cmd: usize, proposed: range, actual: usize) -> (box: rect) =
+    count := shown_text()
+    line := make_line(shown[0..<count], font)
+    x := offset_of(line, usize(proposed.location))
+    release(line)
+    in_view: rect = (origin: (x: f64(text_left) + x, y: f64(height - text_baseline) - 4.0),
+                     size: (width: 1.0, height: 22.0))
+    to_window := send_rect_view(usize(msg_send))
+    in_window := to_window(self, selector("convertRect:toView:"), in_view, 0)
+    to_screen := send_rect_to_rect(usize(msg_send))
+    box = to_screen(window, selector("convertRectToScreen:"), in_window)
+end input_first_rect
+
+extern(c) input_character_index: (self: usize, cmd: usize, at: point) -> (index: u64) =
+    index = not_found
+end input_character_index
+
+extern(c) input_command: (self: usize, cmd: usize, command: usize) -> none =
+    if command == selector("insertTab:") or command == selector("insertBacktab:") then
+        set_focus(true)
+    elsif command == selector("deleteBackward:") then
+        -- Remove the last scalar.
+        while committed_length > 0 do
+            committed_length -= 1
+            if (committed[committed_length] & 0xc0) <> 0x80 then break end if
+        end while
+        _ = dprintf(1, "event deleted field=%.*s\n", i32(committed_length), addr committed[0])
+        redraw()
+    else
+        _ = dprintf(1, "event command ignored\n")
+    end if
+end input_command

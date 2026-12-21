@@ -11,3 +11,5 @@ uses a library module names the library in a `needs ../..` line and
 imports the module as `dev701/gui/NAME`.
 
 - `browser/`: two ways to run in the browser, compared on one form.
+- `macos/`: a window on macOS driven from Landin alone, through the
+  Objective-C runtime.

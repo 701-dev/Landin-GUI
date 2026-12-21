@@ -1,0 +1,248 @@
+-- A window on macOS, driven from Landin: AppKit owns the loop and calls
+-- back into the methods below, which the program adds to classes it makes
+-- at run time.  Every event is logged on standard output, one line each,
+-- for check.sh.
+import platform/c
+
+extern(c) getpid: () -> (pid: i32)
+extern(c) getenv: (name: cstring) -> (value: maybe_bytes)
+extern(c) open: (path: ptr u8, flags: i32, ...) -> (fd: i32)
+extern(c) write: (fd: i32, bytes: ptr u8, count: usize) -> (written: isize)
+extern(c) close: (fd: i32) -> (result: i32)
+-- AppKit's C function, found in the framework at run time.
+post_notification_t: type = extern(c) (element: usize, name: usize) -> none
+
+post_notification: (element: usize, name: usize) -> none =
+    post := post_notification_t(fns.post_notification)
+    post(element, name)
+end post_notification
+
+no_bytes: atom
+maybe_bytes: type = no_bytes | ptr u8
+
+field_room: usize = 256
+marked_room: usize = 64
+
+-- The field's text, the composition after it, and the focus.
+mut committed: [field_room]u8 = zeroed
+mut committed_length: usize = 0
+mut marked: [marked_room]u8 = zeroed
+mut marked_length: usize = 0
+mut marked_selection: range = (location: 0, length: 0)
+mut shown: [field_room + marked_room]u8 = zeroed
+mut focus_on_button: bool = false
+mut presses: u32 = 0
+mut frames: u32 = 0
+
+mut view: usize = 0
+mut window: usize = 0
+mut button_element: usize = 0
+mut focus_changed_name: usize = 0
+mut attributed_class: usize = 0
+
+initial_text: []u8 = "Landin שלום GUI"
+label_text: []u8 = "Send"
+
+-- UTF-16 code units in UTF-8 bytes, which is how AppKit counts.
+utf16_length: (bytes: []u8) -> (count: usize) =
+    count = 0
+    for b in bytes do
+        if (b & 0xc0) <> 0x80 then count += 1 end if
+        if b >= 0xf0 then count += 1 end if
+    end for
+end utf16_length
+
+-- The bytes of an NSString or NSAttributedString copied into `into`:
+-- the count, or `fits` false when they do not fit, and nothing kept.
+copy_text: (object: usize, into: []mut u8) -> (count: usize, fits: bool) =
+    mut text: usize = object
+    if msg_is_1(object, "isKindOfClass:", attributed_class) then
+        text = msg(object, "string")
+    end if
+    as_utf8 := send_utf8(usize(msg_send))
+    bytes := []u8(as_utf8(text, selector("UTF8String")))
+    count = 0
+    fits = lenof bytes <= lenof into
+    if not fits then return end if
+    for at in usize(0)..<lenof bytes do into[at] = bytes[at] end for
+    count = lenof bytes
+end copy_text
+
+-- What the field shows: the committed text, then the composition.
+shown_text: () -> (count: usize) =
+    for at in usize(0)..<committed_length do shown[at] = committed[at] end for
+    for at in usize(0)..<marked_length do shown[committed_length + at] = marked[at] end for
+    count = committed_length + marked_length
+end shown_text
+
+redraw: () -> none =
+    send_bool := send_flag(usize(msg_send))
+    send_bool(view, selector("setNeedsDisplay:"), true)
+end redraw
+
+press: (via: cstring) -> none =
+    presses += 1
+    _ = dprintf(1, "event press count=%d via=%s\n", i32(presses), via)
+    redraw()
+end press
+
+set_focus: (on_button: bool) -> none =
+    focus_on_button = on_button
+    if on_button then
+        _ = dprintf(1, "event focus button\n")
+        post_notification(button_element, focus_changed_name)
+    else
+        _ = dprintf(1, "event focus field\n")
+        post_notification(view, focus_changed_name)
+    end if
+    redraw()
+end set_focus
+
+-- Write the image as a binary PPM to the path in LG_DUMP, if it is set.
+mut row: [image_width * 3]u8 = zeroed
+
+dump_frame: () -> none =
+    match getenv("LG_DUMP")
+        no_bytes: return
+        ptr (path): write_frame(path)
+    end match
+end dump_frame
+
+write_frame: (path: ptr u8) -> none =
+    fd := open(path, 0x601, u32(0o644)) -- O_WRONLY | O_CREAT | O_TRUNC
+    if fd < 0 then return end if
+    _ = dprintf(fd, "P6\n%d %d\n255\n", i32(image_width), i32(image_height))
+    for y in usize(0)..<image_height do
+        for x in usize(0)..<image_width do
+            p := pixels[y * image_width + x]
+            row[x * 3] = u8((p >> 16) & 0xff)
+            row[x * 3 + 1] = u8((p >> 8) & 0xff)
+            row[x * 3 + 2] = u8(p & 0xff)
+        end for
+        _ = write(fd, addr row[0], lenof row)
+    end for
+    _ = close(fd)
+end write_frame
+
+-- Build the frame: the software image, then the text drawn into it.
+render: () -> none =
+    fill((x: 0, y: 0, w: width, h: height), background)
+    fill(field_box, field_fill)
+    outline(field_box, 1, edge)
+    fill(button_box, button_fill)
+    outline(button_box, 1, edge)
+    if focus_on_button then
+        outline(button_box, 2, focus_ring)
+    else
+        outline(field_box, 2, focus_ring)
+    end if
+    draw_tile()
+    count := shown_text()
+    line := make_line(shown[0..<count], font)
+    -- The composition underlined, and the caret where the input method puts it.
+    start := utf16_length(committed[0..<committed_length])
+    whole := utf16_length(shown[0..<count])
+    if marked_length > 0 then
+        from_x := offset_of(line, start)
+        to_x := offset_of(line, whole)
+        mut x: f64 = from_x
+        while x < to_x do
+            bar(text_left, x, text_baseline + 3, 1, mark_ink)
+            x += 1.0
+        end while
+    end if
+    mut caret: usize = whole
+    if marked_length > 0 then caret = start + usize(marked_selection.location) end if
+    if not focus_on_button then
+        bar(text_left, offset_of(line, caret), text_baseline - 16, 20, caret_ink)
+    end if
+    draw_line(line, text_left, text_baseline)
+    release(line)
+    label := make_line(label_text, label_font)
+    draw_line(label, label_left, label_baseline)
+    release(label)
+    frames += 1
+end render
+
+extern(c) view_draw: (self: usize, cmd: usize, dirty: rect) -> none =
+    render()
+    context := msg(class_named("NSGraphicsContext"), "currentContext")
+    target := msg(context, "CGContext")
+    send_bounds := send_get_rect(usize(msg_send))
+    bounds := send_bounds(self, selector("bounds"))
+    present(target, bounds)
+    dump_frame()
+    _ = dprintf(1, "event frame count=%d\n", i32(frames))
+    if frames == 1 then report_accessibility() end if
+end view_draw
+
+-- What AppKit's accessibility answers inside the process for the button:
+-- its role, name and frame on the screen, and what the window's hit test
+-- at its middle finds.  The checker reads the same from outside when it
+-- can.
+report_accessibility: () -> none =
+    as_utf8 := send_utf8(usize(msg_send))
+    role := as_utf8(msg(button_element, "accessibilityRole"), selector("UTF8String"))
+    name := as_utf8(msg(button_element, "accessibilityLabel"), selector("UTF8String"))
+    send_frame := send_get_rect(usize(msg_send))
+    frame := send_frame(button_element, selector("accessibilityFrame"))
+    middle: point = (x: frame.origin.x + frame.size.width / 2.0,
+                     y: frame.origin.y + frame.size.height / 2.0)
+    hit_test := send_point(usize(msg_send))
+    hit := hit_test(window, selector("accessibilityHitTest:"), middle)
+    mut found: cstring = "nothing"
+    if hit <> 0 then found = class_name_of(hit) end if
+    children := msg(view, "accessibilityChildren")
+    count := msg(children, "count")
+    _ = dprintf(1, "access role=%s name=%s frame=%.0f,%.0f,%.0f,%.0f hit=%s view_children=%d\n",
+                role, name, frame.origin.x, frame.origin.y, frame.size.width, frame.size.height,
+                found, i64(count))
+end report_accessibility
+
+extern(c) view_accepts: (self: usize, cmd: usize) -> (yes: bool) =
+    yes = true
+end view_accepts
+
+extern(c) view_key_down: (self: usize, cmd: usize, event: usize) -> none =
+    send_key_code := send_get_u16(usize(msg_send))
+    code := send_key_code(event, selector("keyCode"))
+    as_utf8 := send_utf8(usize(msg_send))
+    chars := as_utf8(msg(event, "characters"), selector("UTF8String"))
+    _ = dprintf(1, "event key code=%d chars=%s\n", i32(code), chars)
+    if focus_on_button then
+        if code == 49 or code == 36 or code == 76 then
+            press("keys")
+        elsif code == 48 then
+            set_focus(false)
+        end if
+        return
+    end if
+    handled := msg_is_1(msg(self, "inputContext"), "handleEvent:", event)
+    if not handled then _ = dprintf(1, "event unhandled code=%d\n", i32(code)) end if
+end view_key_down
+
+extern(c) view_mouse_down: (self: usize, cmd: usize, event: usize) -> none =
+    send_location := send_get_point(usize(msg_send))
+    in_window := send_location(event, selector("locationInWindow"))
+    send_convert := send_point_view(usize(msg_send))
+    at := send_convert(self, selector("convertPoint:fromView:"), in_window, 0)
+    x := at.x
+    y := f64(height) - at.y
+    if x >= f64(button_box.x) and x < f64(button_box.x + button_box.w) and y >= f64(button_box.y)
+      and y < f64(button_box.y + button_box.h) then
+        _ = dprintf(1, "event pointer x=%.1f y=%.1f target=button\n", x, y)
+        if not focus_on_button then set_focus(true) end if
+        press("pointer")
+    elsif x >= f64(field_box.x) and x < f64(field_box.x + field_box.w) and y >= f64(field_box.y)
+      and y < f64(field_box.y + field_box.h) then
+        count := shown_text()
+        line := make_line(shown[0..<count], font)
+        line_index := ct_line_index_t(fns.line_index)
+        index := line_index(line, (x: x - f64(text_left), y: 0.0))
+        release(line)
+        _ = dprintf(1, "event pointer x=%.1f y=%.1f target=field index=%d\n", x, y, i64(index))
+        if focus_on_button then set_focus(false) end if
+    else
+        _ = dprintf(1, "event pointer x=%.1f y=%.1f target=none\n", x, y)
+    end if
+end view_mouse_down

@@ -1,0 +1,95 @@
+{
+  "accessibility" : {
+    "detail" : {
+      "in_process" : "access role=AXButton name=Send frame=216,328,96,36 hit=LandinTrialButton view_children=1",
+      "named_buttons" : 0
+    },
+    "how" : "AXUIElement API, which VoiceOver reads: button found by role and name, its frame, AXPress, AXFocusedUIElement; VoiceOver itself not run",
+    "worked" : false
+  },
+  "image" : {
+    "detail" : {
+      "background_0xdd_captured_as" : "(227, 227, 227)",
+      "screen_capture" : "480x192",
+      "screen_checker_squares_right" : "117\/117",
+      "screen_gradients_rising" : true,
+      "screen_samples" : 117,
+      "screen_worst_channel_difference" : 41,
+      "tile_pixels_exact" : "651\/651"
+    },
+    "how" : "frame.ppm written from the program's pixels compared with the tile's formula; screencapture -l of the window sampled at the tile, allowing for colour management",
+    "worked" : true
+  },
+  "input_method" : {
+    "detail" : {
+      "dead_key" : [
+        "none",
+        "event inserted text=â field=Landin שלום GUIaâ"
+      ],
+      "japanese" : [
+        "none",
+        "none",
+        "none"
+      ],
+      "japanese_was_enabled" : false,
+      "source_after" : "com.apple.keylayout.German",
+      "source_before" : "com.apple.keylayout.German"
+    },
+    "how" : "the German layout's dead key and Apple's Japanese Romaji input method selected with TISSelectInputSource; keys posted to the pid; setMarkedText: and insertText: logged by the program",
+    "worked" : false
+  },
+  "keys_and_pointer" : {
+    "detail" : {
+      "button_click" : [
+        "none",
+        "none"
+      ],
+      "deleted" : "event deleted field=Landin שלום GUIa",
+      "field_click" : "none",
+      "keys" : [
+        "event key code=0 chars=a",
+        "event key code=1 chars=s"
+      ],
+      "keys_worked" : true,
+      "pointer_worked" : false,
+      "tab_space_tab" : [
+        "event focus button",
+        "event press count=1 via=keys",
+        "event focus field"
+      ],
+      "typed" : "event inserted text=s field=Landin שלום GUIas"
+    },
+    "how" : "CGEvent key and mouse events posted to the program's pid; keyDown:, doCommandBySelector: and mouseDown: logged by the program",
+    "worked" : false
+  },
+  "macos" : "Version 26.6.2 (Build 25G83)",
+  "program_log_lines" : 64,
+  "screen_locked" : true,
+  "text" : {
+    "detail" : {
+      "field_ink_pixels" : 2133,
+      "label_ink_pixels" : 433,
+      "offsets_8_9_10" : [
+        87.019999999999996,
+        77.420000000000002,
+        71.670000000000002
+      ],
+      "runs" : [
+        "run=0 direction=ltr start=0 length=7",
+        "run=1 direction=rtl start=7 length=4",
+        "run=2 direction=ltr start=11 length=4"
+      ]
+    },
+    "how" : "CTLineGetGlyphRuns and CTRunGetStatus logged by the program; CTLineGetOffsetForStringIndex at each index; dark pixels CTLineDraw left in the dumped frame",
+    "worked" : true
+  },
+  "window" : {
+    "detail" : {
+      "active" : false,
+      "bounds" : "(200.0, 588.0, 480.0, 192.0)",
+      "frames" : 1
+    },
+    "how" : "the program's log after [NSApp run]: drawRect: called by AppKit; the window listed by CGWindowListCopyWindowInfo",
+    "worked" : true
+  }
+}

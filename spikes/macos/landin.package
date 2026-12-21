@@ -1,0 +1,6 @@
+-- The macOS trial: one Landin program that opens a window through AppKit.
+-- build.sh builds it; it is no part of the library, and the library's
+-- refine build does not read it.
+package  dev701/macostrial
+kind     program
+program  window  window

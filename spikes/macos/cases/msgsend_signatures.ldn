@@ -1,0 +1,14 @@
+-- What the trial lacked: one C symbol called with several signatures.
+-- objc_msgSend takes each message's own arguments, but a link symbol
+-- denotes one function type, so the second declaration is refused with
+-- L0347.  The trial declares it once and applies a C function type per
+-- signature to its address, usize(msg_send).
+linker.library("objc")
+
+extern(c) link(symbol: "objc_msgSend") send: (self: usize, op: usize) -> (result: usize)
+extern(c) link(symbol: "objc_msgSend") send_1:
+    (self: usize, op: usize, a: usize) -> (result: usize)
+
+public main: () -> (code: i32) =
+    code = i32(send(0, 0) + send_1(0, 0, 0))
+end main
