@@ -538,7 +538,9 @@ from the frame and the ring. The rings are outset and change no size. A
 command that does not fit is refused as [0140] says, and `panel_draw`
 returns false. Pinned by `test_rings_are_outset`, which reads the pixels
 of a focused widget and of a focused default one, and shows a selected
-widget's press.
+widget's press, and by `test_small_boxes_and_struck_text` in
+`widget/widget_test.ldn`, where a pressed widget one pixel high has no
+frame.
 
 ## Widgets
 
