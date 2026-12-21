@@ -173,7 +173,7 @@ trials.
 
 ### R1.20 — The product's own gate
 
-Status: planned
+Status: active
 Depends on: R1.10
 
 The product's build, tests and lints join `process.toml`'s gate commands
