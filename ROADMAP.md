@@ -229,7 +229,7 @@ needs a shim in C or Objective-C.
 
 ### R2.20 — Drawing, text and accessibility in the browser
 
-Status: active
+Status: complete
 Depends on: R1.20
 
 Compare two ways to run in the browser on one small form: a button, a
@@ -244,6 +244,16 @@ targets, and the size of what is loaded.
 Exit evidence: both forms under `spikes/browser/` with the commands that
 build and serve them, an input with the comparison and how each point
 was checked, and a decision naming the way the library takes.
+
+Done: `spikes/browser/` holds both forms over one Landin core built for
+freestanding wasm32, with `build.sh`, `serve.sh` and `check.sh`, which
+drives both in headless Chromium 158 and writes `evidence/results.json`.
+`roadmap/inputs/2026-12-21-browser-forms.md` compares them: the same
+accessibility tree, composition and carets, since the canvas way hands
+those to real elements; canvas prefixes misplace the caret in the Hebrew
+run; the elements way uses none of the drawing list. D-36 takes the
+canvas way. Q-32 asks for wasm32 imports and exports, SR-34 holds the
+unrun screen reader.
 
 ### R2 gate
 

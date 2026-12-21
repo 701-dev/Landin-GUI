@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Form drawn on a canvas</title>
+<style>
+  body { margin: 16px; font: 14px sans-serif; }
+  #stage { position: relative; width: 352px; height: 132px; }
+  #stage canvas { position: absolute; left: 0; top: 0; width: 352px; height: 132px; }
+  /* The parallel tree lies over the canvas: each element at its widget's
+     box, drawing nothing, so a screen reader's and a pointer's idea of
+     where a widget is agrees with the picture. */
+  #tree > * { position: absolute; box-sizing: border-box; margin: 0; padding: 0 5px;
+    border: 0; background: transparent; color: transparent; font: 14px sans-serif;
+    outline: none; }
+  /* The real input element, over the field while it has focus: the
+     browser draws its text, caret, selection and composition. */
+  #tree > input:focus { background: #ffffff; color: #000000; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="canvas" aria-hidden="true"></canvas>
+  <div id="tree"></div>
+</div>
+<script type="module" src="canvas.js"></script>
+</body>
+</html>

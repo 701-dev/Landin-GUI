@@ -1,0 +1,661 @@
+{
+ "browser": "Chrome/158.0.8127.107",
+ "canvas": {
+  "form": "canvas",
+  "axInitial": [
+   {
+    "role": "textbox",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "button",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "StaticText",
+    "name": "Send"
+   }
+  ],
+  "afterTab": {
+   "active": "INPUT",
+   "coreFocus": "textbox"
+  },
+  "composing": {
+   "value": "にほ",
+   "coreComposing": 2,
+   "events": [
+    "compositionstart",
+    "compositionupdate にほ"
+   ]
+  },
+  "composed": {
+   "value": "日本",
+   "coreValue": "日本",
+   "coreComposing": 0,
+   "events": [
+    "compositionstart",
+    "compositionupdate にほ",
+    "compositionupdate 日本",
+    "compositionend 日本"
+   ]
+  },
+  "caretByArrows": {
+   "element": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "core": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "axTyped": [
+   {
+    "role": "textbox",
+    "name": "שם מלא (Full name)",
+    "value": "abc שלום def",
+    "focused": true
+   },
+   {
+    "role": "button",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "StaticText",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "abc שלום def"
+   }
+  ],
+  "caretByPointer": {
+   "left": 32,
+   "top": 56,
+   "height": 28,
+   "hits": [
+    [
+     6,
+     0
+    ],
+    [
+     10,
+     1
+    ],
+    [
+     14,
+     1
+    ],
+    [
+     18,
+     1
+    ],
+    [
+     22,
+     2
+    ],
+    [
+     26,
+     2
+    ],
+    [
+     30,
+     3
+    ],
+    [
+     34,
+     4
+    ],
+    [
+     38,
+     4
+    ],
+    [
+     42,
+     7
+    ],
+    [
+     46,
+     6
+    ],
+    [
+     50,
+     6
+    ],
+    [
+     54,
+     5
+    ],
+    [
+     58,
+     5
+    ],
+    [
+     62,
+     8
+    ],
+    [
+     66,
+     8
+    ],
+    [
+     70,
+     9
+    ],
+    [
+     74,
+     9
+    ],
+    [
+     78,
+     10
+    ],
+    [
+     82,
+     10
+    ],
+    [
+     86,
+     11
+    ],
+    [
+     90,
+     11
+    ],
+    [
+     94,
+     12
+    ],
+    [
+     98,
+     12
+    ],
+    [
+     102,
+     12
+    ],
+    [
+     106,
+     12
+    ],
+    [
+     110,
+     12
+    ]
+   ]
+  },
+  "measure": {
+   "text": "abc שלום def",
+   "whole": {
+    "layout": 87.5,
+    "canvas": 87.47
+   },
+   "rows": [
+    {
+     "offset": 0,
+     "layout": 0,
+     "canvasPrefix": 0
+    },
+    {
+     "offset": 1,
+     "layout": 8.58,
+     "canvasPrefix": 8.58
+    },
+    {
+     "offset": 2,
+     "layout": 17.45,
+     "canvasPrefix": 17.47
+    },
+    {
+     "offset": 3,
+     "layout": 25.16,
+     "canvasPrefix": 25.16
+    },
+    {
+     "offset": 4,
+     "layout": 29.61,
+     "canvasPrefix": 29.61
+    },
+    {
+     "offset": 5,
+     "layout": 50.67,
+     "canvasPrefix": 39.53
+    },
+    {
+     "offset": 6,
+     "layout": 42.72,
+     "canvasPrefix": 47.49
+    },
+    {
+     "offset": 7,
+     "layout": 38.91,
+     "canvasPrefix": 51.3
+    },
+    {
+     "offset": 8,
+     "layout": 29.63,
+     "canvasPrefix": 60.59
+    },
+    {
+     "offset": 9,
+     "layout": 65.05,
+     "canvasPrefix": 65.04
+    },
+    {
+     "offset": 10,
+     "layout": 73.94,
+     "canvasPrefix": 73.93
+    },
+    {
+     "offset": 11,
+     "layout": 82.55,
+     "canvasPrefix": 82.54
+    },
+    {
+     "offset": 12,
+     "layout": 87.48,
+     "canvasPrefix": 87.47
+    }
+   ],
+   "disagree": [
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  "button": {
+   "active": "BUTTON",
+   "sent": 1,
+   "coreFocus": "button"
+  },
+  "frame": {
+   "drawCommands": 9,
+   "nodes": 3,
+   "requests": 0,
+   "usesDrawing": true,
+   "labelWidth": 134,
+   "calls": 44
+  }
+ },
+ "dom": {
+  "form": "dom",
+  "axInitial": [
+   {
+    "role": "LabelText",
+    "name": ""
+   },
+   {
+    "role": "textbox",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "button",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "StaticText",
+    "name": "Send"
+   }
+  ],
+  "afterTab": {
+   "active": "INPUT",
+   "coreFocus": "textbox"
+  },
+  "composing": {
+   "value": "にほ",
+   "coreComposing": 2,
+   "events": [
+    "compositionstart",
+    "compositionupdate にほ"
+   ]
+  },
+  "composed": {
+   "value": "日本",
+   "coreValue": "日本",
+   "coreComposing": 0,
+   "events": [
+    "compositionstart",
+    "compositionupdate にほ",
+    "compositionupdate 日本",
+    "compositionend 日本"
+   ]
+  },
+  "caretByArrows": {
+   "element": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "core": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ]
+  },
+  "axTyped": [
+   {
+    "role": "LabelText",
+    "name": ""
+   },
+   {
+    "role": "textbox",
+    "name": "שם מלא (Full name)",
+    "value": "abc שלום def",
+    "focused": true
+   },
+   {
+    "role": "button",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "שם מלא (Full name)"
+   },
+   {
+    "role": "StaticText",
+    "name": "Send"
+   },
+   {
+    "role": "StaticText",
+    "name": "abc שלום def"
+   }
+  ],
+  "caretByPointer": {
+   "left": 32,
+   "top": 60,
+   "height": 28,
+   "hits": [
+    [
+     6,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     14,
+     1
+    ],
+    [
+     18,
+     1
+    ],
+    [
+     22,
+     2
+    ],
+    [
+     26,
+     2
+    ],
+    [
+     30,
+     3
+    ],
+    [
+     34,
+     4
+    ],
+    [
+     38,
+     4
+    ],
+    [
+     42,
+     7
+    ],
+    [
+     46,
+     7
+    ],
+    [
+     50,
+     6
+    ],
+    [
+     54,
+     5
+    ],
+    [
+     58,
+     5
+    ],
+    [
+     62,
+     8
+    ],
+    [
+     66,
+     8
+    ],
+    [
+     70,
+     9
+    ],
+    [
+     74,
+     9
+    ],
+    [
+     78,
+     10
+    ],
+    [
+     82,
+     10
+    ],
+    [
+     86,
+     11
+    ],
+    [
+     90,
+     11
+    ],
+    [
+     94,
+     12
+    ],
+    [
+     98,
+     12
+    ],
+    [
+     102,
+     12
+    ],
+    [
+     106,
+     12
+    ],
+    [
+     110,
+     12
+    ]
+   ]
+  },
+  "measure": {
+   "text": "abc שלום def",
+   "whole": {
+    "layout": 87.5,
+    "canvas": 87.47
+   },
+   "rows": [
+    {
+     "offset": 0,
+     "layout": 0,
+     "canvasPrefix": 0
+    },
+    {
+     "offset": 1,
+     "layout": 8.58,
+     "canvasPrefix": 8.58
+    },
+    {
+     "offset": 2,
+     "layout": 17.45,
+     "canvasPrefix": 17.47
+    },
+    {
+     "offset": 3,
+     "layout": 25.16,
+     "canvasPrefix": 25.16
+    },
+    {
+     "offset": 4,
+     "layout": 29.61,
+     "canvasPrefix": 29.61
+    },
+    {
+     "offset": 5,
+     "layout": 50.67,
+     "canvasPrefix": 39.53
+    },
+    {
+     "offset": 6,
+     "layout": 42.72,
+     "canvasPrefix": 47.49
+    },
+    {
+     "offset": 7,
+     "layout": 38.91,
+     "canvasPrefix": 51.3
+    },
+    {
+     "offset": 8,
+     "layout": 29.63,
+     "canvasPrefix": 60.59
+    },
+    {
+     "offset": 9,
+     "layout": 65.05,
+     "canvasPrefix": 65.04
+    },
+    {
+     "offset": 10,
+     "layout": 73.94,
+     "canvasPrefix": 73.93
+    },
+    {
+     "offset": 11,
+     "layout": 82.55,
+     "canvasPrefix": 82.54
+    },
+    {
+     "offset": 12,
+     "layout": 87.48,
+     "canvasPrefix": 87.47
+    }
+   ],
+   "disagree": [
+    5,
+    6,
+    7,
+    8
+   ]
+  },
+  "button": {
+   "active": "BUTTON",
+   "sent": 1,
+   "coreFocus": "button"
+  },
+  "frame": {
+   "drawCommands": 9,
+   "nodes": 3,
+   "requests": 2,
+   "usesDrawing": false,
+   "labelWidth": 160,
+   "calls": 43
+  }
+ },
+ "size": {
+  "canvas": {
+   "files": [
+    "canvas.html",
+    "canvas.js",
+    "form.js",
+    "form.wasm"
+   ],
+   "raw": 19620,
+   "gzip": 7657,
+   "each": {
+    "canvas.html": 1075,
+    "canvas.js": 3506,
+    "form.js": 5996,
+    "form.wasm": 9043
+   }
+  },
+  "dom": {
+   "files": [
+    "dom.html",
+    "dom.js",
+    "form.js",
+    "form.wasm"
+   ],
+   "raw": 17919,
+   "gzip": 7000,
+   "each": {
+    "dom.html": 1070,
+    "dom.js": 1810,
+    "form.js": 5996,
+    "form.wasm": 9043
+   }
+  }
+ }
+}

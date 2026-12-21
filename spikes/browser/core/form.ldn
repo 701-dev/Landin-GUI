@@ -1,0 +1,264 @@
+--  The browser trial's form, the part both of its forms share.  A frame
+--  is rebuilt on every call: the host writes events into the mailbox,
+--  calls `landin_main`, and reads back a drawing list and a list of
+--  widget nodes.  Freestanding WebAssembly has no imports or exports
+--  beyond the entry (D6794 in Landin), so the entry returns the
+--  mailbox's address and the host measures text between two calls.
+--
+--  Mailbox, bytes from its start, integers little endian:
+--    0 magic 'LGUI'  4 version  8 input used  12 output used
+--    16 widths of the text slots, eight u32 in 1/64 pixel, 0 unknown
+--    64 input, 1024 bytes      1088 output, 8192 bytes
+import dev701/gui/ident
+
+input_at: usize = 64
+input_room: usize = 1024
+output_at: usize = 1088
+output_room: usize = 8192
+slots: usize = 8
+
+mut box: [9280]u8 = zeroed
+mut out: usize = 0
+
+--  The application's own state, kept between frames.
+mut value: [256]u8 = zeroed
+mut value_used: usize = 0
+mut caret: usize = 0
+mut composing: usize = 0
+mut focus: u8 = 0
+mut sent: u32 = 0
+mut started: bool = false
+
+--  Focus order: 1 the field, 2 the button; 0 nothing.
+field_stop: u8 = 1
+button_stop: u8 = 2
+
+role_button: u8 = 1
+role_textbox: u8 = 2
+role_label: u8 = 3
+
+colour_window: u8 = 1
+colour_face: u8 = 2
+colour_text: u8 = 3
+colour_frame: u8 = 4
+colour_field: u8 = 5
+
+font_body: u8 = 1
+
+label_text: []u8 = "שם מלא (Full name)"
+button_text: []u8 = "Send"
+slot_label: u8 = 0
+slot_button: u8 = 1
+
+get8: (at: usize) -> (result: u32) =
+    result = u32(box[at])
+end get8
+
+get16: (at: usize) -> (result: u32) =
+    result = get8(at) | (get8(at + 1) << 8)
+end get16
+
+get32: (at: usize) -> (result: u32) =
+    result = get16(at) | (get16(at + 2) << 16)
+end get32
+
+set32: (at: usize, word: u32) -> none =
+    for shift in usize(0)..<4 do
+        box[at + shift] = u8((word >> u32(shift * 8)) & 0xff)
+    end for
+end set32
+
+--  Appends refuse quietly past the room: the host sees `output used`.
+emit8: (byte: u32) -> none =
+    if out < output_room then
+        box[output_at + out] = u8(byte & 0xff)
+        out = out + 1
+    end if
+end emit8
+
+emit16: (word: u32) -> none =
+    emit8(word)
+    emit8(word >> 8)
+end emit16
+
+emit64: (word: u64) -> none =
+    for shift in u64(0)..<8 do
+        emit8(u32((word >> (shift * 8)) & 0xff))
+    end for
+end emit64
+
+emit_bytes: (bytes: []u8) -> none =
+    emit16(u32(lenof bytes))
+    for index in usize(0)..<lenof bytes do
+        emit8(u32(bytes[index]))
+    end for
+end emit_bytes
+
+emit_box: (x: u32, y: u32, w: u32, h: u32) -> none =
+    emit16(x)
+    emit16(y)
+    emit16(w)
+    emit16(h)
+end emit_box
+
+--  Record 2: a filled rectangle in a theme colour.
+rect: (x: u32, y: u32, w: u32, h: u32, colour: u8) -> none =
+    emit8(2)
+    emit_box(x, y, w, h)
+    emit8(u32(colour))
+end rect
+
+--  Record 3: a run of text in a box, its direction the browser's to find,
+--  centred when `centre` is set and at the start of its direction else.
+text: (x: u32, y: u32, w: u32, h: u32, colour: u8, centre: bool,
+       bytes: []u8) -> none =
+    emit8(3)
+    emit_box(x, y, w, h)
+    emit8(u32(colour))
+    emit8(u32(font_body))
+    emit8(if centre then 1 else 0 end if)
+    emit_bytes(bytes)
+end text
+
+--  Record 4: the focus ring around a box.
+ring: (x: u32, y: u32, w: u32, h: u32) -> none =
+    emit8(4)
+    emit_box(x, y, w, h)
+end ring
+
+--  Record 1: a request to measure a text slot before the next call.
+measure: (slot: u8, bytes: []u8) -> none =
+    emit8(1)
+    emit8(u32(slot))
+    emit8(u32(font_body))
+    emit_bytes(bytes)
+end measure
+
+--  Record 5: a widget node, what accessibility and a host of elements read.
+node: (which: ident.id, role: u8, flags: u32, x: u32, y: u32, w: u32,
+       h: u32, name: []u8, shown: []u8, labelled: ident.id) -> none =
+    emit8(5)
+    emit64(u64(which))
+    emit8(u32(role))
+    emit8(flags)
+    emit_box(x, y, w, h)
+    emit_bytes(name)
+    emit_bytes(shown)
+    emit64(u64(labelled))
+end node
+
+--  The width of a slot in whole pixels, or `fallback` and a request.
+width_of: (slot: u8, bytes: []u8, fallback: u32) -> (pixels: u32) =
+    measured := get32(16 + usize(slot) * 4)
+    if measured == 0 then
+        measure(slot, bytes)
+        pixels = fallback
+    else
+        pixels = (measured + 63) / 64
+    end if
+end width_of
+
+move_focus: (forward: bool) -> none =
+    if forward then
+        focus = if focus == button_stop then field_stop else focus + 1 end if
+    else
+        focus = if focus <= field_stop then button_stop else focus - 1 end if
+    end if
+end move_focus
+
+--  Events, each a kind byte and its operands:
+--    1 key: 1 Tab, 2 Shift+Tab, 3 activate the focused widget
+--    2 the field's value as its input element holds it, and the caret
+--    3 composition: the length of the text being composed, 0 when ended
+--    4 focus a stop     5 activate a stop
+take_events: () -> none =
+    used := usize(get32(8))
+    mut at: usize = input_at
+    limit := input_at + (if used < input_room then used else input_room end if)
+    while at < limit do
+        kind := get8(at)
+        if kind == 1 then
+            key := get8(at + 1)
+            if key == 1 then
+                move_focus(true)
+            elsif key == 2 then
+                move_focus(false)
+            elsif key == 3 and focus == button_stop then
+                sent = sent + 1
+            end if
+            at = at + 2
+        elsif kind == 2 then
+            length := usize(get16(at + 1))
+            kept := if length < lenof value then length else lenof value end if
+            for index in usize(0)..<kept do
+                value[index] = box[at + 3 + index]
+            end for
+            value_used = kept
+            caret = usize(get16(at + 3 + length))
+            at = at + 5 + length
+        elsif kind == 3 then
+            composing = usize(get16(at + 1))
+            at = at + 3
+        elsif kind == 4 then
+            focus = u8(get8(at + 1))
+            at = at + 2
+        elsif kind == 5 then
+            if get8(at + 1) == u32(button_stop) then
+                sent = sent + 1
+            end if
+            focus = u8(get8(at + 1))
+            at = at + 2
+        else
+            at = limit
+        end if
+    end while
+    set32(8, 0)
+end take_events
+
+--  One frame: the whole form, built again.
+frame: () -> none =
+    form := ident.child(ident.root(), "form")
+    label := ident.child(form, "name-label")
+    field := ident.child(form, "name")
+    button := ident.child(form, "send")
+    label_width := width_of(slot_label, label_text, 160)
+    button_width := width_of(slot_button, button_text, 48) + 24
+    rect(0, 0, 352, 132, colour_window)
+    text(16, 12, 320, 24, colour_text, false, label_text)
+    node(label, role_label, 0, 16, 12, 320, 24, label_text, label_text,
+         ident.absent())
+    rect(16, 40, 320, 28, colour_frame)
+    rect(17, 41, 318, 26, colour_field)
+    shown := value[0..<value_used]
+    text(22, 41, 308, 26, colour_text, false, shown)
+    field_flags: u32 = if focus == field_stop then 1 else 0 end if
+    node(field, role_textbox, field_flags, 16, 40, 320, 28, label_text,
+         shown, label)
+    if focus == field_stop then ring(14, 38, 324, 32) end if
+    rect(16, 84, button_width, 28, colour_frame)
+    rect(17, 85, button_width - 2, 26, colour_face)
+    text(16, 84, button_width, 28, colour_text, true, button_text)
+    button_flags: u32 = if focus == button_stop then 1 else 0 end if
+    node(button, role_button, button_flags, 16, 84, button_width, 28,
+         button_text, button_text, ident.absent())
+    if focus == button_stop then ring(14, 82, button_width + 4, 32) end if
+    --  Record 6: what a test reads of the application's state.
+    emit8(6)
+    emit16(sent & 0xffff)
+    emit16(u32(caret))
+    emit16(u32(composing))
+    emit16(label_width)
+end frame
+
+public main: () -> (code: i32) =
+    if not started then
+        set32(0, 0x4955474c)
+        set32(4, 1)
+        started = true
+    end if
+    take_events()
+    out = 0
+    frame()
+    set32(12, u32(out))
+    code = i32(usize(addr box))
+end main

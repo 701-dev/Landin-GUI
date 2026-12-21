@@ -1,0 +1,11 @@
+-- The browser trial's form: a program for freestanding WebAssembly that
+-- both browser forms load.  build.sh builds it; it is no part of the
+-- library, and the library's refine build does not read it.
+package  dev701/browsertrial
+kind     program
+program  form  core
+needs    ../..
+profile web
+    target      wasm32
+    build-mode  release
+end web
