@@ -1,0 +1,4 @@
+Gate: passed on tree 4c3604dfc0ef2975d89058ecbd299f21597c961f at 2026-12-21T19:34Z
+Commands: scripts/py check.py; scripts/py -m unittest discover -s scripts/tests; scripts/refine fmt --check .; scripts/refine build; scripts/refine test
+Candidate: R3.30 (R3.30)
+Review: R3.30 passed by codex/gpt-6.3-astra at 2026-12-21T19:33Z
