@@ -130,15 +130,16 @@ func programInFront(at point: CGPoint) -> Bool {
 
 // A key posted to the program's pid, or with `hid` through the HID event
 // tap, which goes to the active application's key window.  Through the tap
-// each event is sent only while the program is in front at the field;
-// false when one was withheld.
+// the key goes down only while the program is in front at the field, and a
+// key that went down is always released, so none is left held; false when
+// it was withheld.
 @discardableResult
 func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06, hid: Bool = false) -> Bool {
     for down in [true, false] {
         let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)!
         event.flags = flags
         if hid {
-            guard programInFront(at: onScreen(24, 46)) else { return false }
+            if down { guard programInFront(at: onScreen(24, 46)) else { return false } }
             event.post(tap: .cghidEventTap)
         } else {
             event.postToPid(pid)
@@ -150,8 +151,9 @@ func key(_ code: CGKeyCode, flags: CGEventFlags = [], pause: Double = 0.06, hid:
 
 // A click posted to the program's pid, or with `hid` through the HID event
 // tap, which moves the pointer and goes to the window under it.  Through the
-// tap each event is sent only while the program's window is in front at the
-// point; false when one was withheld.
+// tap the button goes down only while the program's window is in front at
+// the point, and a button that went down is always released, so none is
+// left held; false when it was withheld.
 @discardableResult
 func click(at point: CGPoint, hid: Bool = false) -> Bool {
     for type in [CGEventType.leftMouseDown, .leftMouseUp] {
@@ -162,7 +164,7 @@ func click(at point: CGPoint, hid: Bool = false) -> Bool {
         event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent,
                                    value: Int64(windowNumber))
         if hid {
-            guard programInFront(at: point) else { return false }
+            if type == .leftMouseDown { guard programInFront(at: point) else { return false } }
             event.post(tap: .cghidEventTap)
         } else {
             event.postToPid(pid)
@@ -441,7 +443,7 @@ if !click(at: onScreen(24 + 80, 46), hid: clickPath.hasPrefix("hid")),   // insi
    !clickPath.contains("withheld") { clickPath += notInFront }
 let fieldClick = waitFor(mark) { $0.hasPrefix("event pointer") && $0.contains("target=field") }
 let keysWorked = typed != nil && deleted != nil && tabbed != nil && spacePress != nil && tabbedBack != nil
-let pointerWorked = pointerPress != nil && fieldClick != nil
+let pointerWorked = pointerPress != nil && fieldClick != nil && !clickPath.contains("withheld")
 record("keys_and_pointer", worked: keysWorked && pointerWorked,
        how: "CGEvent key events posted to the program's pid; mouse events posted to the pid, or through the HID tap when the pid delivers none (click_path); keyDown:, doCommandBySelector: and mouseDown: logged by the program",
        detail: ["keys_worked": keysWorked, "pointer_worked": pointerWorked, "keys": keyLines, "typed": typed ?? "none", "deleted": deleted ?? "none",

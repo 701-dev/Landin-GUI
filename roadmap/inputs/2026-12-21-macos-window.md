@@ -117,9 +117,10 @@ Landin frame is outside what Landin promises, and none was met.
   On a Display P3 capture blue leaks into the other channels, so the
   gradients are compared between squares of the same checker colour.
 - The Mac was in use during the unlocked runs. An event through the HID
-  tap goes to whatever is in front, so the checker asks before each one
-  whether the program is active and its window topmost at the point, at
-  any layer, and otherwise withholds it and records why; two runs whose
+  tap goes to whatever is in front, so before each key or button goes
+  down the checker asks whether the program is active and its window
+  topmost at the point, at any layer, and otherwise withholds it and
+  records why; one that went down is always released. Two runs whose
   window lost the focus withheld theirs and failed. A
   long line drew its caret past the image's row; drawing is now clipped
   to the image and the field's text to the field.

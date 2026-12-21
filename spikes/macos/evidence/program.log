@@ -18,7 +18,7 @@ text offset index=12 x=104.92
 text offset index=13 x=118.92
 text offset index=14 x=131.92
 text offset index=15 x=136.92
-ready pid=32334 window=72140
+ready pid=35746 window=72169
 event frame count=1
 access role=AXButton name=Send frame=216,328,96,36 hit=LandinTrialButton view_children=1
 event key code=0 chars=a
@@ -52,8 +52,8 @@ event frame count=10
 event key code=0 chars=â
 event inserted text=â field=Landin שלום GUIaâ
 event frame count=11
-2026-12-21 19:44:32.652 window[32334:75455776] TSM AdjustCapsLockLEDForKeyTransitionHandling - _ISSetPhysicalKeyboardCapsLockLED Auto
-2026-12-21 19:44:33.161 window[32334:75455776] error messaging the mach port for IMKCFRunLoopWakeUpReliable
+2026-12-21 19:48:00.374 window[35746:75467120] TSM AdjustCapsLockLEDForKeyTransitionHandling - _ISSetPhysicalKeyboardCapsLockLED Auto
+2026-12-21 19:48:00.889 window[35746:75467120] error messaging the mach port for IMKCFRunLoopWakeUpReliable
 event key code=45 chars=n
 event marked text=n selected=1,0
 event frame count=12
@@ -76,7 +76,7 @@ event key code=36 chars=
 event key code=36 chars=
 event inserted text=日本 field=Landin שלום GUIaâ日本
 event frame count=18
-2026-12-21 19:44:36.412 window[32334:75455776] TSM AdjustCapsLockLEDForKeyTransitionHandling - _ISSetPhysicalKeyboardCapsLockLED Auto
+2026-12-21 19:48:03.961 window[35746:75467120] TSM AdjustCapsLockLEDForKeyTransitionHandling - _ISSetPhysicalKeyboardCapsLockLED Auto
 event key code=0 chars=a
 event inserted text=a field=Landin שלום GUIaâ日本a
 event frame count=19
@@ -759,16 +759,18 @@ event key code=0 chars=a
 event inserted text=a field=Landin שלום GUIaâ日本aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 event frame count=245
 event key code=10 chars=
+event marked text=^ selected=1,0
+event frame count=246
 event key code=0 chars=â
 event refused insert
 event key code=0 chars=a
 event inserted text=a field=Landin שלום GUIaâ日本aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-event frame count=246
+event frame count=247
 event key code=0 chars=a
 event refused insert
 event focus button
 event press count=3 via=accessibility
-event frame count=247
+event frame count=248
 event key code=48 chars=	
 event focus field
-event frame count=248
+event frame count=249
