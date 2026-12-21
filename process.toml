@@ -5,7 +5,7 @@
 [project]
 name = "Landin GUI"       # the product's name
 main = "main"          # the branch promotion lands on
-remote = ""            # e.g. "origin": fetch before a start, push on a promotion; empty for a local clone
+remote = "origin"      # e.g. "origin": fetch before a start, push on a promotion; empty for a local clone
 
 [process]
 # false: an item gates and promotes alone.  true: an item is committed
