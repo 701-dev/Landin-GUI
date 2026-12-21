@@ -12,8 +12,10 @@ at your option.  You need not comply with both; pick whichever one suits
 you.  The MIT option exists because Apache-2.0 is incompatible with GPLv2,
 so a GPLv2 project can take the MIT terms instead.
 
-These terms cover the template's own material: the process documents, the
-skills and the scripts.  A project started from the template is its
-maintainer's: replace this notice and the two licence files with the
-project's own, keeping this notice for the parts taken from the template
-as the chosen licence asks.
+These terms cover Landin GUI's own material: the library, its tests, its
+documents and its scripts.  The process documents, the skills and the
+scripts that came from the project template,
+https://github.com/JanHaan/project-template, are under the same terms and
+by the same author.  A program that uses the library is its author's:
+linking the library into it places no further condition on it than the
+licence chosen above does.
