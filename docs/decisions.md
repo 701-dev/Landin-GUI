@@ -35,3 +35,8 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-118](decisions/D-118.md) | The caller measures text through functions it supplies with a state pointer | yes |
 | [D-119](decisions/D-119.md) | The host colours are neutral chrome with an accent and a highlight, held to WCAG 2.2 AA | yes |
 | [D-120](decisions/D-120.md) | On the panel each state has a channel of its own, drawn by a fixed geometry | yes |
+| [D-126](decisions/D-126.md) | Widgets are calls over the application's values | yes |
+| [D-127](decisions/D-127.md) | Text is a command whose bytes are copied into lettering the caller supplies | yes |
+| [D-128](decisions/D-128.md) | The input method's commit and preedit are events, and keys wait while a composition is open | yes |
+| [D-129](decisions/D-129.md) | A pointer event is the primary button's edge, and arming is kept in the widget's record | yes |
+| [D-130](decisions/D-130.md) | The caret moves over boundaries the caller's measure gives | yes |

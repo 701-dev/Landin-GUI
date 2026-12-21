@@ -67,9 +67,11 @@ refused there: it adds nothing, and one that answers returns false. A
 bounded by its length, and nothing is grown, allocated or evicted behind
 the caller's back (D-96). The storage is: the persistent store, a list of
 records keyed by id; the frame arena, two lists that hold one frame, its
-widgets and its drawing commands; and two accessibility snapshots, each a
-list of nodes and a list of bytes for their names; and, once
-`frame.navigation` gives it, the list of delivered actions ([0340]).
+widgets and its drawing commands, and, once `frame.lettering` gives it,
+a third for the bytes of its text runs ([0240]); two accessibility
+snapshots, each a list of nodes and a list of bytes for their names and
+values; and, once `frame.navigation` gives it, the list of delivered
+actions ([0340]).
 Each refusal is
 counted in the frame's report, which `start` clears, and
 `frame.clean` is true of a report with nothing refused and a time that
@@ -98,9 +100,22 @@ widget that is not focusable has the position `frame.no_order`. Pinned by
 
 [0140] A drawing command, added by `frame.draw`, names the widget that
 drew it and is a filled or an outlined rectangle in a theme colour given
-by its number. A command that does not fit in the list is refused and
-counted (`commands_refused`), and the commands before it stand. Pinned by
-`test_full_lists_refuse`.
+by its number, or a run of text ([0240]). A command that does not fit in
+the list is refused and counted (`commands_refused`), and the commands
+before it stand. Pinned by `test_full_lists_refuse`.
+
+[0240] A run of text, added by `frame.write`, is a command that names
+the widget, the box of its pen (its top left the pen's start, as wide as
+the run's advance and as high as its face's line), the rectangle it is
+shown inside, its colour token, its face ([0460]) and where its bytes
+are in the frame's lettering, which `frame.letters` gives (D-127). The
+bytes are copied into the list `frame.lettering` gives, which takes
+effect when the next frame starts, as bindings do ([0310]), and is reset
+with the frame arena; until then every run is refused. A run that does
+not fit in what is left of the lettering is refused whole and counted
+as a command refused. The platform's text system or the panel's glyph
+set draws it (D-8). Pinned by `test_text_runs_and_values` in
+`frame/frame_test.ldn`.
 
 ## The persistent store
 
@@ -187,6 +202,14 @@ does not fit in what is left of the text is left out whole, never cut
 part way: the node is kept with an empty name, `name_cut` set, and
 counted (`names_cut`). Pinned by `test_full_lists_refuse`.
 
+[0250] `frame.value` gives the node last added in the frame its value, a
+text field's text, copied into the snapshot's text as a name is and
+read back by `frame.value_of`; a node has an empty value until given
+one. It is refused outside a frame and before the frame's first node. A
+value that does not fit is left out whole: the node keeps an empty
+value, `value_cut` set, counted in `names_cut`. Pinned by
+`test_text_runs_and_values`.
+
 [0230] When a frame finishes, the snapshot it built becomes the shown
 one, which `frame.shown` gives, and the shown one's storage is used to
 build the next frame's (D-97). The shown snapshot is apart from the frame
@@ -224,7 +247,8 @@ each a key code, an edge (the press or the release) and an action, and
 the list into which actions are delivered. They take effect when the
 next frame starts, so the deeds already delivered stay readable until
 then; until a frame starts after the first call no key is bound. A key event whose code and edge match a binding takes the action
-of the first binding that matches; a pointer event takes none; an
+of the first binding that matches, unless a composition is open
+([0700]); a pointer event and a text event take none; an
 encoder's `turn` of n steps takes n `next` when n is positive and n
 `previous` when it is negative. A long press is the platform's to
 recognise, as a key of its own. The actions are taken in the order of
@@ -259,11 +283,15 @@ frame, in the order they were declared:
 - `leave` leaves F when it is an entered composite, focus staying on
   it. Otherwise it is delivered to the modal in effect, or to F when no
   modal is.
+- Every other action is delivered to F: `press`, a desktop's Space,
+  and the text field's edits `erase_previous`, `erase_next`,
+  `text_start` and `text_end` ([0710]).
 
 Pinned by `test_tab_moves_through_the_stops`,
 `test_a_composite_is_one_stop_with_roving_focus`,
-`test_a_panel_encoder_reaches_everything` and
-`test_tab_with_one_stop_changes_nothing`.
+`test_a_panel_encoder_reaches_everything`,
+`test_tab_with_one_stop_changes_nothing` and
+`test_keys_wait_for_the_input_method`.
 
 [0330] A composite that takes focus keeps its active child when that is
 still one of its items, and else its first item becomes active, or none
@@ -275,7 +303,8 @@ and is never activated. Pinned by
 `test_the_active_child_is_repaired`.
 
 [0340] An action delivered to a widget is appended to the frame's
-deeds, which `frame.deeds` gives in the order they were taken and
+deeds, which `frame.deeds` gives in the order they were taken, each with
+the position among the frame's events of the event that gave it, and
 `frame.acted(which, action)` counts. They are reset when a frame starts
 and readable until the next starts. One that does not fit is refused
 and counted (`actions_refused`); an action delivered to no widget is no
@@ -408,8 +437,10 @@ cut at the edge. Pinned by `test_overflow_is_reported` and
 gives a `measure.measurer`: the functions `advance`, the width of a run
 of text in a face, `fit`, the number of leading bytes of a run that end
 at a boundary the platform may cut at, a grapheme cluster's at least,
-and whose advance is at most a given width, and `line`, a face's
-ascent, descent and line height, together with a state pointer each is
+and whose advance is at most a given width, `line`, a face's
+ascent, descent and line height, and `step`, the boundary after or
+before a byte offset at which the platform places a caret, a grapheme
+cluster's at least (D-130), together with a state pointer each is
 given back. A face is a text style of the theme, by its number:
 `measure.face_body`, `face_label`, `face_heading` and `face_mono`.
 `measure.extent` is the size a run takes: its advance and its face's
@@ -458,14 +489,16 @@ lavender highlight and grey text, fall short.
 library: the least pointer target, the focus indicator's and the default
 ring's thickness, the space between groups and between a label and its
 own field, a scroll bar thumb's least length, the width content reflows
-down to, and the largest text scale. `theme.host_sizes(line)` gives the
+down to, the largest text scale, the inset between a control's frame and
+its content, and a text caret's width. `theme.host_sizes(line)` gives the
 `host`'s for a measured body line: a 24 pixel target, a ring of 2, a
 default ring of 3, a group space of a line, at least 2, and a label
 space of a quarter line, at least 1, a thumb of 24, reflow at 320 and
-text to 200 %. `theme.panel_sizes(cell, width)` gives the `panel`'s: no
+text to 200 %, an inset of a quarter line, at least 2, and a caret of a
+sixteenth of a line, at least 1. `theme.panel_sizes(cell, width)` gives the `panel`'s: no
 target and no dragged thumb, one pixel rings, a group space of half a
-glyph cell, at least 2, a label space of 1, reflow at the panel's width
-and text at 100 %. On both a label sits nearer its field than the next
+glyph cell, at least 2, a label space of 1, reflow at the panel's width,
+text at 100 %, and an inset and a caret of 1. On both a label sits nearer its field than the next
 group. Pinned by `test_sizes_are_tokens`.
 
 [0510] On the `panel` each state is shown by a channel of its own, and
@@ -502,3 +535,168 @@ command that does not fit is refused as [0140] says, and `panel_draw`
 returns false. Pinned by `test_rings_are_outset`, which reads the pixels
 of a focused widget and of a focused default one, and shows a selected
 widget's press.
+
+## Widgets
+
+[0600] A widget is a call the application makes in every frame that
+shows it (D-6, D-126): `widget.label`, `widget.button`,
+`widget.checkbox` and `widget.field`. Each is given the session, a
+`widget.style`, which holds the profile (`widget.profile_panel` or
+`widget.profile_host`), the caller's measure, the profile's size tokens
+([0500]) and the text direction, its id and its parent's id, its
+bounding box and its name. In that one call it declares itself
+([0130]), takes the frame's input that concerns it, draws itself from
+the theme's tokens under the style's profile, and adds its node to the
+snapshot ([0220]): its id, its parent's, its role, its states, its
+bounding box and its name, whole. What it shows is the application's
+value, passed in and given back; nothing is kept by address and nothing
+is called back. A widget whose declaration is refused does nothing else
+and gives its value back unchanged. Pinned by
+`test_a_label_names_and_takes_nothing` in `widget/widget_test.ldn` and
+by `widget/form_test.ldn`.
+
+[0610] `widget.label_size`, `button_size`, `checkbox_size` and
+`field_size` give the size a widget needs, from the caller's measure and
+the size tokens, for `layout.arrange` ([0410]): a label its text's
+extent ([0460]); a button its name with the inset and a one pixel frame
+on every side; a check box a box one line square, the label space and
+its name, inside the frame and the inset on the `panel` only; and a text
+field a line of body text of the width asked, with the inset and the
+frame on every side. A button is at least the least pointer target each
+way, and a check box and a field at least as high. A widget is drawn in
+the box it is given, whatever its size, and a name that does not fit in
+a label, a button or a check box is elided as [0470] says, its node's
+name whole. Pinned by `test_a_label_names_and_takes_nothing`,
+`test_a_checkbox_turns_over` and `test_the_form_on_a_panel`.
+
+[0620] A label has the role `label`, no state, takes no focus and no
+input, and is drawn as its name in the `label` face and the text token,
+at the start of its box and centred on its height. Pinned by
+`test_a_label_names_and_takes_nothing`.
+
+[0630] A button has the role `button` and is a stop ([0300]), enabled or
+not; `default` marks it the default action. It is pressed, and
+`widget.button` true, in the frame in which `activate` or `press` is
+delivered to it ([0320]) or the pointer activates it ([0650]). Its
+states are `focusable`, or `disabled` when it is not enabled; `focused`
+when keys act on it ([0300]); `pressed` while the pointer arms it; and
+`default`. A disabled button takes no input. Pinned by
+`test_a_button_by_keys_and_pointer`.
+
+[0640] A check box has the role `checkbox` and is a stop that shows the
+application's value. It takes input as a button does, and gives back
+the value turned over, and `changed`, in the frame that activated it.
+Its states are a button's, without `default`, and `checked` when the
+value it shows is true. Pinned by `test_a_checkbox_turns_over`.
+
+[0650] A pointer event is the primary button's press or release at a
+point (D-129). A press inside a button's or a check box's box arms it
+and asks for focus ([0210]); a release inside one that is armed
+activates it, and every release disarms it. Whether a widget is armed is
+kept in its record from frame to frame, so a press and its release may
+come in different frames; a widget whose record was refused ([0170]) is
+armed only within one frame's events. A disabled widget, or one input
+may not reach ([0370]), takes no pointer input and is not armed. A press
+inside a text field asks for focus and places its caret ([0720]).
+Pinned by `test_a_button_by_keys_and_pointer` and
+`test_the_form_on_a_host`.
+
+[0660] Under the `host` profile a button is a chrome fill, a bevel a
+pixel inside its frame, light above and at its start and shadow below
+and at its end, the two swapped while it is pressed, a frame in the
+outline token, and its name centred in the text token; the default ring
+is `default_ring` outlines from two pixels outside, and the focus ring
+`focus_indicator` outlines in the focus token from one pixel outside,
+or just outside the default ring. A check box is a box of a line square
+at its start, a surface fill (chrome while pressed) in an outlined
+frame, a filled square a quarter of the box inside it, at least two
+pixels, when checked, and its name a label space after the box, with
+the focus ring round its whole box. A text field is a surface fill, a
+frame and the focus ring. A disabled widget's text, frame and mark are
+in the disabled token. Pinned by `test_a_button_by_keys_and_pointer`,
+`test_right_to_left_mirrors_a_widget` and `test_the_form_on_a_host`.
+
+[0670] Under the `panel` profile a button, a check box and a text field
+are drawn by `theme.panel_look` and `theme.panel_draw`, as [0520]
+and [0530] say: their frame, focus rule, default ring, press and
+inversion. A
+check box's box is an outlined square two pixels less than a line, at
+least 3, inside its frame and inset, with its mark a filled square two
+pixels inside it, or the whole box when it is less than 5. Text is in
+the text token, in the text on the highlight on the inversion, and in
+the disabled token when disabled, which the panel draws in its sparse
+pattern; where `panel_look` says `label_struck` a one pixel rule in the
+same token crosses the text's middle. Pinned by
+`test_a_checkbox_turns_over` and `test_the_form_on_a_panel`.
+
+[0680] Each widget lays out its parts from the start of its box and, in
+right-to-left text, mirrors them across its box's centre ([0400]): a
+check box's box is at its right, and a field's text and caret start
+from its right. Pinned by `test_right_to_left_mirrors_a_widget`.
+
+## The input method
+
+[0700] Text reaches a frame as events (D-128): `commit`, text the input
+method or the keyboard enters, which ends any composition, and
+`preedit`, the input method's composition with its caret as a byte
+offset, replacing the last; a `preedit` with no text cancels the
+composition. A composition is open, and `frame.composing` true, from a
+`preedit` with text until a `commit`, a `preedit` with no text, or the
+finish of a frame that made no composition request ([0210]). While it is
+open, key events take no action ([0310]): Enter, Escape and the rest
+belong to the input method, not to focus, a field's submission, a
+default button or a modal. Pinned by
+`test_keys_wait_for_the_input_method` in `frame/focus_test.ldn` and
+`test_a_field_composes_with_the_input_method`.
+
+[0710] A text field has the role `text_field` and is a stop. Its value,
+its caret and its composition are in a `widget.editor` over storage the
+application supplies, `widget.editing(text, preedit)`: the value is
+bounded by `text` and the composition by `preedit`, and neither is part
+of the other. While the field has focus, is enabled and input may reach
+it, it takes the frame's events in their order, each action delivered
+to it ([0340]) at the position of the event that gave it: a `commit`
+ends the composition and inserts its text at the caret, the caret after
+it; a `preedit` replaces the composition; `next_item` and
+`previous_item` move the caret to the next or the previous boundary
+`step` gives ([0460], D-130); `text_start` and `text_end` move it to the
+start or the end; `erase_previous` and `erase_next` erase from the
+caret to the boundary before or after it; `activate` submits the field
+when no composition is open; and `press` and every other action do
+nothing, as Space is text in a field. While a composition is open it
+takes no action. Text that does not fit, a `commit` past `text` or a
+`preedit` past `preedit`, is refused whole and changes nothing,
+counted in the report (`text_refused`) and said by the field's
+`refused`. A field that has no focus drops its composition. The
+field's node has the field's value ([0250]), never its composition.
+Pinned by `test_a_field_edits_its_value` and
+`test_a_field_composes_with_the_input_method`.
+
+[0720] A field draws the value before its caret, the composition and
+the rest of the value as runs in the `body` face, one after the other
+from its start inside the frame and the inset, scrolled toward the
+start so that the caret shows at the end of the room, and shown inside
+it. The composition is underlined by a one pixel rule, and a field that
+has focus draws its caret, a bar `caret` wide and a line high, at its
+caret, or at the composition's caret while one is open. A field that has
+focus asks the input method to compose into it ([0210]), with its
+caret's rectangle, so that the platform places its candidate window
+there. The rectangle comes from the advance of the text before the
+caret, in logical order, mirrored in right-to-left text, which is exact
+for a run of one direction. A pointer's press inside the field drops
+the composition and places the caret at the boundary `fit` gives before
+the point. Pinned by `test_a_field_edits_its_value`,
+`test_a_field_composes_with_the_input_method` and
+`test_right_to_left_mirrors_a_widget`.
+
+[0730] The first widgets run as a form, a label, a text field, a check
+box and a button, laid out by `layout.arrange`, in a 128 by 64 `panel`
+driven by three keys and in a `host` driven by a desktop's keys and its
+pointer, with no window and no loop: each is read through its drawing
+commands, its snapshot and its requests, operated by keys alone, given
+a composition that is committed and one that is cancelled, has its
+focused field disappear, with focus going to the widget after it and
+the composition closing, and runs with a store of one record, every
+widget still working. Pinned by `test_the_form_on_a_panel`,
+`test_the_form_on_a_host` and `test_the_form_with_a_full_store` in
+`widget/form_test.ldn`.

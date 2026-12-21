@@ -373,7 +373,7 @@ three and five cases in `layout_test`, `measure_test`, `theme_test`.
 
 ### R3.40 — First widgets: label, button, checkbox and single-line text field
 
-Status: active
+Status: complete
 Depends on: R3.20, R3.30
 
 Specify in `SPEC.md` and implement the first four widgets, each with a
@@ -391,8 +391,20 @@ snapshots, operation by keys alone, preedit, commit and cancel, the
 focused widget's disappearance and a full state store, passing under
 `scripts/refine test`.
 
+Done: module `widget`: a label, a button, a check box and a text field
+over the application's values, drawn under `panel` and `host`, with
+role, name, states and box in the snapshot; keys, a panel's keys and a
+pointer click armed across frames. The field edits caller storage by
+the measure's clusters and shows, commits and cancels a composition,
+keys waiting while one is open. `frame` gains text runs, node values
+and deeds with their event. `SPEC.md` [0240], [0250], [0600] to
+[0730]; D-126 to D-130; `widget_test.ldn` six cases, `form_test.ldn`
+three. SR-124 to SR-126 filed.
+
 ### R3 gate
 
 Claimed when all four items are complete: `dev701/gui` then has a
 tested, platform-independent headless core and a first form, ready for
 the platform layers of R4.
+
+Claimed: 2026-12-21

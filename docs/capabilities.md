@@ -34,12 +34,14 @@ becomes a history.
   widget's parent and position, and retires records after a chosen
   number of absent frames ([0150] to [0180]).
 - Each frame gives its drawing commands (filled and outlined rectangles
-  in a theme colour's number), a wake time, a composition and a focus
-  request, and a report counting every refusal ([0190] to [0210]).
-- An accessibility snapshot of roles, states, rectangles and names is
-  shown from one frame's finish to the next's, apart from the frame's
-  storage ([0220], [0230]).
-- Shown by `refine test`, module `frame`, fifteen cases in
+  in a theme colour's number, and runs of text whose bytes are copied
+  into caller storage), a wake time, a composition and a focus request,
+  and a report counting every refusal ([0140], [0190] to [0210],
+  [0240]).
+- An accessibility snapshot of roles, states, rectangles, names and a
+  text field's value is shown from one frame's finish to the next's,
+  apart from the frame's storage ([0220] to [0250]).
+- Shown by `refine test`, module `frame`, sixteen cases in
   `frame_test.ldn`.
 
 ## Focus
@@ -51,15 +53,17 @@ becomes a history.
 - The caller binds its keys to abstract actions on their press or
   release, and a rotary encoder's turn is an event: a desktop's Tab and
   arrows and a panel's three to five keys or encoder reach every stop
-  and item, and activations, moves a widget takes as values and Escape
-  are delivered as deeds into caller storage ([0310] to [0340]).
+  and item, and activations, moves a widget takes as values, Space, the
+  text field's edits and Escape are delivered as deeds into caller
+  storage, each with the event that gave it; while an input method
+  composes, keys take no action ([0310] to [0340], [0700]).
 - Focus is repaired when its widget disappears or is disabled, to the
   next sibling of the last frame, else the previous, else an ancestor,
   else the first stop, and a composite's active child likewise ([0350],
   [0360]).
 - A modal confines focus and says which widgets input may reach, and
   gives focus back to what opened it when it closes ([0370]).
-- Shown by `refine test`, module `frame`, fourteen cases in
+- Shown by `refine test`, module `frame`, fifteen cases in
   `focus_test.ldn`, with no window and no loop.
 
 ## Layout
@@ -76,8 +80,9 @@ becomes a history.
 ## Measuring text
 
 - The caller's text system measures through `measure.measurer`: a run's
-  advance, where it may be cut, and a face's line metrics; `elide`
-  shortens what is drawn, never the text ([0460], [0470]).
+  advance, where it may be cut, a face's line metrics and where a caret
+  steps; `elide` shortens what is drawn, never the text ([0460],
+  [0470]).
 - Shown by `refine test`, module `measure`, three cases, over a stub
   measurer.
 
@@ -86,16 +91,37 @@ becomes a history.
 - Colour tokens with a `host` palette after System 7, Mac OS 8 and BeOS,
   every text and part pair at WCAG 2.2 AA, and a one bit `panel`
   palette ([0480], [0490]).
-- Size tokens set per profile from measured line or cell heights
-  ([0500]).
+- Size tokens set per profile from measured line or cell heights,
+  among them a control's inset and a caret's width ([0500]).
 - The `panel`'s state table, a channel per state, and the drawing of its
   frame, inversion and rings into the frame's commands ([0510] to
   [0530]); twelve widget states for the snapshot and the theme ([0540]).
 - Shown by `refine test`, module `theme`, five cases, one of which draws
   every state combination of four kinds of widget on one bit.
 
+## Widgets
+
+- A label, a button, a check box and a single-line text field, each a
+  call in every frame that declares it, takes its input, draws it from
+  the tokens under the `panel` or the `host` profile and describes it
+  with its role, name, states and box; the values are the
+  application's (`SPEC.md` [0600] to [0640], [0660] to [0680]).
+- Each is operated by keys alone, a desktop's or a panel's three keys or
+  encoder, and the button and the check box by the pointer too, a click
+  armed across frames ([0630] to [0650]).
+- The text field edits a value in caller storage by grapheme clusters
+  the caller's measure gives, shows an input method's composition at
+  its caret without putting it in the value, commits and cancels it,
+  tells the platform where its caret is, and refuses text that does not
+  fit whole ([0700] to [0720]).
+- A form of the four runs in a 128 by 64 panel and in a desktop window,
+  through the focused field's disappearance and a store of one record
+  ([0730]). Shown by `refine test`, module `widget`, six cases in
+  `widget_test.ldn` and three in `form_test.ldn`.
+
 ## What does not exist yet
 
-No window, no text system and no widget: the layout, the text measure,
-the tokens and focus exist, but no widget yet draws with them or
-describes itself. [The roadmap](../ROADMAP.md) holds that work.
+No window and no text system: the widgets run headless, and their
+drawing commands, snapshots and requests are read by tests, not by a
+platform. The caret over text of mixed direction is not the platform's
+yet. [The roadmap](../ROADMAP.md) holds that work.
