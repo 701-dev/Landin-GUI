@@ -1,0 +1,58 @@
+{
+  "name": "r2-10-unlocked-and-answers",
+  "kind": "work",
+  "worktree": "/Users/jan/src/Landin-GUI-r2-10-unlocked-and-answers",
+  "branch": "r2-10-unlocked-and-answers",
+  "base": "57015f533bac65b1300cb55d67092ef7431c8446",
+  "started": "2026-12-21T18:01Z",
+  "reserved": {
+    "decision": [
+      66,
+      75
+    ],
+    "row": [
+      64,
+      73
+    ],
+    "question": [
+      62,
+      71
+    ]
+  },
+  "gates": [
+    {
+      "commit": "9c777f3740e84f4ded08b31ca8effa01cccd6c03",
+      "tree": "8aa4f2446b866240a27913386c66ad8af592b406",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/Users/jan/src/Landin-GUI/.git/items/done/r2-10-unlocked-and-answers/runs/gate-9c777f3740e8-1.log",
+      "at": "2026-12-21T18:52Z"
+    },
+    {
+      "commit": "81abd3b8a4ed1a3e74572f1243d362875092fb6e",
+      "tree": "02a3f1386ffbbc14f7c33b5d7b914207f52fe928",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/Users/jan/src/Landin-GUI/.git/items/done/r2-10-unlocked-and-answers/runs/gate-81abd3b8a4ed-2.log",
+      "at": "2026-12-21T18:54Z"
+    }
+  ],
+  "clone": "MacBook-Pro-von-Jan.local:/Users/jan/src/Landin-GUI",
+  "promoted": {
+    "commit": "81abd3b8a4ed1a3e74572f1243d362875092fb6e",
+    "via": "r2-10-unlocked-and-answers",
+    "at": "2026-12-21T18:54Z"
+  }
+}
