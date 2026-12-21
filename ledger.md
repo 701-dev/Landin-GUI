@@ -6,14 +6,14 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Agents
 
-- `R3.40`: `5fc5f830-3534-4121-a5ee-f13dcf02a0ca` on `epycmicro` (`/home/jan/src/Landin-GUI-r3-40`, `claude/claude-opus-5-5` medium `bypassPermissions`) — first widgets (label, button, checkbox, single-line text field), headless 128×64 & host acceptance test, recording Q-112 answer, and claiming R3 gate.
+(none running)
 
 ## Order
 
 - Each item gates alone (Q-1 default).
-- Phase R1 (R1.10, R1.20) and phase R2 (R2.10, R2.20) are complete; both gates are claimed.
-- Phase R3: R3.10 (`a6fa36e216db`), R3.30 (`72925feee390`), and R3.20 (`1d7fca39326c`) landed; R3.40 running (claims R3 gate on completion).
+- Phase R1 (R1.10, R1.20), phase R2 (R2.10, R2.20), and phase R3 (R3.10, R3.20, R3.30, R3.40) are complete; all three gates are claimed.
+- No phase R4 is defined in `ROADMAP.md` yet; awaiting maintainer direction / next phase.
 
 ## Owed
 
-- Hand over to generation 3 once R3 gate is claimed (`roadmap-manager` skill: hand over when a phase's gate is claimed).
+- Report phase R3 completion (R3.40 at `4672428edd2d`, R3 gate claimed, 67 product tests passing across 6 modules, Q-112 closed, Landin friction rows SR-95/SR-114/SR-126) to Jan, and await R4 direction.
