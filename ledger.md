@@ -7,7 +7,6 @@ line budget.  What `item.py status` says is not repeated here.
 ## Agents
 
 - `r2-10-unlocked-and-answers` (`--work`): `mac:2dd99d70-9632-4e76-bcf6-2b135ba9c213` on `mac` (`/Users/jan/src/Landin-GUI`, `claude/claude-opus-5-5` medium `bypassPermissions`) — clearing `aq-1`/`aq-2` on `mac`, recording Q-52 and Q-53 answers, and running `spikes/macos/check.sh` unlocked.
-- `literature-design-input` (`--work`): `ff3dead1-7dd3-4ea9-947b-747e2c17d299` on `epycmicro` (`/home/jan/src/Landin-GUI-literature-design-input`, `claude/claude-opus-5-5` medium `bypassPermissions`) — capturing Astra/Fable-reviewed literature input under `roadmap/inputs/2026-12-21-literature-design-input.md`.
 
 ## Order
 
