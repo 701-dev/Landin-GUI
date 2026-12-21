@@ -315,7 +315,7 @@ SR-95 a compiler diagnostic.
 
 ### R3.20 — Focus, keyboard and panel-encoder routing
 
-Status: planned
+Status: active
 Depends on: R3.10
 
 Specify in `SPEC.md` and implement focus in two tiers, a `focused_id`
