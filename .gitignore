@@ -5,3 +5,7 @@ __pycache__/
 .claude/worktrees/
 result
 process.local.toml
+
+# The library keeps its sources out of these.
+.landin/
+docs/literature/

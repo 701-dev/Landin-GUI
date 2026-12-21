@@ -10,3 +10,12 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-3](decisions/D-3.md) | The pointer to the current item is derived, not stored | yes |
 | [D-4](decisions/D-4.md) | An identity in a code span is a spelling, not a citation | yes |
 | [D-5](decisions/D-5.md) | State shared between clones is refs on the remote | yes |
+| [D-6](decisions/D-6.md) | The widget tree is rebuilt every frame and widgets are known by stable ids | yes |
+| [D-7](decisions/D-7.md) | A widget id is a defined function of its parent and key | yes |
+| [D-8](decisions/D-8.md) | Text is laid out and drawn by the platform where it has a text system | yes |
+| [D-9](decisions/D-9.md) | Accessibility goes through each platform's own interface, from the first widget | yes |
+| [D-10](decisions/D-10.md) | Widgets are drawn by the library, and native parts are used only where the platform imposes them | yes |
+| [D-11](decisions/D-11.md) | Everything can be done without a pointer | yes |
+| [D-12](decisions/D-12.md) | The library is a package outside Landin and builds on Landin's window provider | yes |
+| [D-13](decisions/D-13.md) | The platform or the application owns the loop, never the library | yes |
+| [D-14](decisions/D-14.md) | A frame's output is a display list | yes |

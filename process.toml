@@ -25,7 +25,7 @@ alone = [".github/", "process.toml", "flake.nix", "flake.lock"]
 [register]
 cap = 60               # open rows; at the cap an item cannot close
 age = 10               # completed items an open row may stand through unreviewed
-families = ["Product", "Quality", "Usability", "Process"]
+families = ["Core", "Platform", "Widgets", "Quality", "Usability", "Process"]
 
 [ids]
 block = 10             # numbers of each kind reserved for an item at its start

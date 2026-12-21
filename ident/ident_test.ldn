@@ -1,0 +1,38 @@
+--  refine test runs each test_ routine of this file.  The expected
+--  values were computed outside Landin, by scripts/tests/ident_reference.py.
+import core/test
+
+test_root_is_fixed: (inout each: test.case) -> none =
+    test.equal_u64(each, u64(root()), 0xcbf29ce484222325)
+    test.check(each, root() <> absent(), "the root is not absent")
+end test_root_is_fixed
+
+test_child_matches_reference: (inout each: test.case) -> none =
+    test.equal_u64(each, u64(child(root(), "ok")), 0xd64092f427fb1d8f)
+    test.equal_u64(each, u64(child(root(), "")), 0x9986ffeb38377ac5)
+    test.equal_u64(each, u64(child(child(root(), "form"), "ok")), 0xed55d46e32a71e04)
+end test_child_matches_reference
+
+test_indexed_matches_reference: (inout each: test.case) -> none =
+    test.equal_u64(each, u64(indexed(root(), 0)), 0xdb1c6b5b6f58d93f)
+    test.equal_u64(each, u64(indexed(root(), 258)), 0xd7d461bf07a67222)
+end test_indexed_matches_reference
+
+test_same_inputs_same_id: (inout each: test.case) -> none =
+    test.check(each, child(root(), "ok") == child(root(), "ok"), "equal parent and key give an equal id")
+    test.check(each, indexed(root(), 7) == indexed(root(), 7), "equal parent and index give an equal id")
+end test_same_inputs_same_id
+
+test_different_inputs_differ: (inout each: test.case) -> none =
+    test.check(each, child(root(), "ok") <> child(root(), "OK"), "keys are compared by byte")
+    test.check(each, child(root(), "a") <> child(child(root(), "form"), "a"), "the parent takes part")
+    test.check(each, indexed(root(), 1) <> child(root(), "1"), "an index is not its digits as a key")
+    test.check(each, indexed(root(), 0) <> child(root(), ""), "index zero is not the empty key")
+    test.check(each, indexed(root(), 1) <> indexed(root(), 256), "every byte of the index takes part")
+end test_different_inputs_differ
+
+test_nothing_is_absent: (inout each: test.case) -> none =
+    test.check(each, child(root(), "") <> absent(), "a child is not absent")
+    test.check(each, indexed(root(), 0) <> absent(), "an indexed child is not absent")
+    test.check(each, child(absent(), "x") <> absent(), "a child of absent is not absent")
+end test_nothing_is_absent

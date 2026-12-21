@@ -14,7 +14,21 @@ here, a row under `roadmap/register/` or a question under
 cited in this file and under `roadmap/` and nowhere else; `check.py`
 refuses one anywhere else, outside a code span.
 
-> TEMPLATE: say in two or three paragraphs what this roadmap covers, and what stays outside it and who owns that.
+This roadmap covers the Landin GUI library: its core (identity, the
+frame's step, layout, focus, the drawing list), its providers for text,
+accessibility and input methods on each platform, its widgets and theme,
+and the tools and tests that belong to them. It also covers trials whose
+only product is a decision and the evidence for it; their code stays
+under `spikes/` and is no part of the library.
+
+Landin itself is outside it: the language, the compiler `refine` and
+Landin's library, including the drawing, window, glyph-set and
+small-display modules this library builds on. Those are planned in
+Landin's own roadmap. What this work needs from Landin, or learns about
+it, is put to the maintainer, who owns both, and is never an item here.
+
+Applications built with the library are outside it too, apart from the
+examples its tests run.
 
 Releases and version designations are outside every item: each needs the
 maintainer's explicit decision.
@@ -133,7 +147,7 @@ checks; `python3 check.py` notes each part still marked `TEMPLATE:`.
 
 ### R1.10 — The product named, specified and begun
 
-Status: active
+Status: complete
 Depends on: none
 
 Write what the product is: `README.md`, the scope paragraphs of this
@@ -146,6 +160,16 @@ test that pins it, and that test is in the tree by the same commit.
 Exit evidence: the product's first tests pass, and the only `still the
 template's` note `python3 check.py` prints is the one for the commands
 in `AGENTS.md`.
+
+Done: The product is Landin GUI, the package `dev701/gui`. `README.md`,
+`handoff.md`, `AGENTS.md` and this file's scope say what it is; D-6 to
+D-14 record its design. `SPEC.md` [0010] to [0050] define widget
+identity, the module `ident` implements it and `ident/ident_test.ldn`
+pins it against `scripts/tests/ident_reference.py`: `refine test`, six
+cases passed with Landin 0.2.15 on Linux x86-64. `python3 check.py`
+prints only the note for the commands in `AGENTS.md`. Q-2 asks the
+package's name and Q-3 whether to create the remote. R2 holds the two
+trials.
 
 ### R1.20 — The product's own gate
 
@@ -167,3 +191,50 @@ a CI host runs the workflow, that run passing on the same commit.
 
 Claimed when both items are complete: the project then runs on its own
 documents and its own gate.
+
+## R2 — Trials that decide the platform layer
+
+Two trials, each ending in a decision and a dated input under
+`roadmap/inputs/`. Their code stays under `spikes/` and no rule of
+`SPEC.md` changes. They may run side by side.
+
+### R2.10 — A window on macOS, driven from Landin
+
+Status: planned
+Depends on: R1.20
+
+Find out whether the macOS layer can be written in Landin alone. A Landin
+program reaches AppKit through the Objective-C runtime over the C
+boundary, opens a window while AppKit owns the loop, shows a software
+image, receives keys and a pointer, lays out and draws one line of text
+with CoreText including a right-to-left run, takes composed text from an
+input method, and offers one button with a name to VoiceOver. It runs on
+the maintainer's Mac. Record what Landin's C boundary, linking of
+frameworks and package build lacked, with a runnable case for each.
+Exit evidence: the program and its build command under `spikes/macos/`,
+an input that says for each of the six parts whether it worked and how
+it was checked, and a decision on whether the layer is Landin alone or
+needs a shim in C or Objective-C.
+
+### R2.20 — Drawing, text and accessibility in the browser
+
+Status: planned
+Depends on: R1.20
+
+Compare two ways to run in the browser on one small form: a button, a
+text field and a label with right-to-left text. In the first the library
+draws on a canvas, a hidden parallel tree of elements carries
+accessibility, and a real input element lies over the focused field. In
+the second each widget is an element and the browser draws it. Judge
+each on a screen reader's reading of the form, an input method composing
+in the field, measuring text and placing a caret in mixed-direction
+text, how much of the drawing list (D-14) it can share with other
+targets, and the size of what is loaded.
+Exit evidence: both forms under `spikes/browser/` with the commands that
+build and serve them, an input with the comparison and how each point
+was checked, and a decision naming the way the library takes.
+
+### R2 gate
+
+Claimed when both trials have their decisions: the platform layer's
+shape on macOS and in the browser is then settled by evidence.

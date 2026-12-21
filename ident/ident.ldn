@@ -1,0 +1,74 @@
+--  Widget identity.  The tree of widgets is built again for every frame,
+--  so nothing in it survives by address.  What survives is a widget's
+--  id: the same widget gets the same id in every frame, on every host
+--  and on every target, because the id is computed from the parent's id
+--  and a key the application chooses.  State kept between frames,
+--  accessibility nodes and dirty regions are all keyed by it.
+
+id_value: type = distinct u64
+
+--- The identity of one widget: 64 bits, compared with `==` and `<>`.
+--- `u64(which)` is the value.  Zero is `absent`, which no widget has.
+public id: type = id_value
+
+offset_basis: u64 = 0xcbf29ce484222325
+prime: u64 = 0x100000001b3
+tag_key: u64 = 0x6b
+tag_index: u64 = 0x69
+
+--- The id that means no widget, zero.  `root`, `child` and `indexed`
+--- never return it.
+public absent: () -> (which: id) =
+    which = id(0)
+end absent
+
+--- The id of a tree's root, the same in every program.
+public root: () -> (which: id) =
+    which = id(offset_basis)
+end root
+
+--- The id of the child of `parent` that the application names `key`.
+--- Equal parents and equal keys give equal ids; the key's bytes are
+--- taken as they are, so `"ok"` and `"OK"` name two children.
+public child: (parent: id, key: []u8) -> (which: id) =
+    mut state := mix(start(parent), tag_key)
+    for index in usize(0)..<lenof key do
+        state = mix(state, u64(key[index]))
+    end for
+    which = finish(state)
+end child
+
+--- The id of the child of `parent` at position `index`, for rows of a
+--- list and other children that have a number and no name.  It differs
+--- from `child` of the same parent with the index written as a key.
+public indexed: (parent: id, index: u64) -> (which: id) =
+    state := mix(start(parent), tag_index)
+    which = finish(mix_word(state, index))
+end indexed
+
+--  FNV-1a over 64 bits: fold one byte into the state.
+mix: (state: u64, byte: u64) -> (next: u64) =
+    next = (state ^ byte) *% prime
+end mix
+
+--  Fold a word in, least significant byte first, so the result does
+--  not depend on the target's byte order.
+mix_word: (state: u64, word: u64) -> (next: u64) =
+    next = state
+    for shift in u64(0)..<8 do
+        next = mix(next, (word >> (shift * 8)) & 0xff)
+    end for
+end mix_word
+
+start: (parent: id) -> (state: u64) =
+    state = mix_word(offset_basis, u64(parent))
+end start
+
+--  Zero is reserved for `absent`.
+finish: (state: u64) -> (which: id) =
+    if state == 0 then
+        which = id(1)
+    else
+        which = id(state)
+    end if
+end finish

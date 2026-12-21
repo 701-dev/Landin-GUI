@@ -1,0 +1,4 @@
+-- The package dev701/gui: the Landin GUI library. refine build checks
+-- its modules and refine test runs their tests.
+package  dev701/gui
+kind     library

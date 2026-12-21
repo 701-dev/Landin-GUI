@@ -14,7 +14,14 @@ or not a skill is selected.
 
 ## Repository state
 
-> TEMPLATE: say in one paragraph what the product is and what exists today, and point to docs/capabilities.md.
+Landin GUI is a library for graphical user interfaces written in Landin,
+for targets from a 128 by 64 monochrome panel to desktops and the
+browser. It has begun and is not usable: the package `dev701/gui` builds
+and holds one module, `ident`, widget identity, with its tests. There is
+no window, drawing or widget. [docs/capabilities.md](docs/capabilities.md)
+lists what works, and [handoff.md](handoff.md) gives the design. The
+compiler is Landin's `refine`, 0.2.15 or later; `handoff.md` says where
+to get it on a host that lacks it.
 
 ## Commands
 
@@ -106,4 +113,21 @@ maintainer.
 
 ## Design constraints
 
-> TEMPLATE: list the few constraints every change must preserve, and the alternatives already rejected, each with its decision.
+- The widget tree is rebuilt every frame; nothing in it is kept by
+  address, and every widget has an id (D-6, D-7). No retained widget
+  objects, no callbacks.
+- The library owns no loop (D-13) and a frame's output is a list of
+  drawing commands (D-14). Every feature runs without a window in a
+  test.
+- Text is the platform's where it has a text system (D-8). Do not write
+  a shaper or a font rasterizer.
+- No widget without a role, a name and full use by keys alone (D-9,
+  D-11).
+- Widgets are drawn by the library from theme tokens; native parts only
+  where the platform imposes them (D-10).
+- Storage comes from the caller and is bounded. What does not fit is
+  refused.
+- The package stays outside Landin and opens windows through Landin's
+  window provider (D-12). What Landin lacks is reported to the
+  maintainer, not worked around in silence.
+- Code is Landin as released. Write in today's language.
