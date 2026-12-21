@@ -530,7 +530,7 @@ like selection.
 [0530] `theme.panel_draw` draws the parts of a look that are rectangles:
 the selection's inversion as a fill in the highlight; the frame at the
 widget's area or, pressed, a pixel inside it, and none for a read-only
-field, in the outline token, or on the inversion in the text on the
+field or where it has no room, in the outline token, or on the inversion in the text on the
 highlight, so that a press shows under it; the default ring a pixel
 outside the area; and the focus rule two pixels outside, or three beside
 the default ring, so that a pixel of the surface always parts the rule
@@ -696,7 +696,10 @@ space; `next_item` and
 `previous_item` move the caret to the next or the previous boundary
 `step` gives ([0460], D-130); `text_start` and `text_end` move it to the
 start or the end; `erase_previous` and `erase_next` erase from the
-caret to the boundary before or after it; `activate` submits the field
+caret to the boundary before or after it; the caret stays on a boundary
+`step` gives, so one inside a cluster, as after text that joins the
+cluster before it or where the application left it, moves to that
+cluster's end; `activate` submits the field
 when no composition is open; and `press` and every other action do
 nothing, as Space is text in a field. While a composition is open it
 takes no action. Text that does not fit, a `commit` past `text` or a
@@ -710,8 +713,9 @@ takes them, drops its composition. The
 field's node has the field's value ([0250]), never its composition.
 Pinned by `test_a_field_edits_its_value`,
 `test_a_field_composes_with_the_input_method`,
-`test_text_goes_where_focus_was` and
-`test_the_session_owns_the_composition`.
+`test_text_goes_where_focus_was`,
+`test_the_session_owns_the_composition` and
+`test_the_caret_stays_on_a_boundary`.
 
 [0720] A field draws the value before its caret, the composition and
 the rest of the value as runs in the `body` face, one after the other

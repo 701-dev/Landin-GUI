@@ -82,6 +82,7 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     if e.caret > e.length then
         e.caret = e.length
     end if
+    snap(st, e)
     live := enabled and frame.reachable(s, which)
     --  The session says whose composition was open when the frame
     --  started; a field that is not it holds none.
@@ -122,6 +123,7 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
                         e.preedit_length = 0
                         e.preedit_caret = 0
                         if insert(e, text) then
+                            snap(st, e)
                             outcome.changed = outcome.changed or flat_length(text) > 0
                         else
                             outcome.refused = true
@@ -316,6 +318,22 @@ break_at: (text: []u8, at: usize) -> (taken: usize) =
         taken = 3
     end if
 end break_at
+
+--  Move the caret to a boundary the caller's measure gives, the next
+--  one when it is inside a cluster, as after text that joins the
+--  cluster before it.
+snap: (st: style, inout e: editor) -> none =
+    if e.caret == 0 or e.caret >= e.length then
+        return
+    end if
+    m := st.measurer
+    value := e.text[0..<e.length]
+    back := m.step(m.state, value, e.caret, false)
+    ahead := m.step(m.state, value, back, true)
+    if ahead > e.caret then
+        e.caret = ahead
+    end if
+end snap
 
 --  Remove the bytes `first` to `last` of the value.
 erase: (inout e: editor, first: usize, last: usize) -> none =

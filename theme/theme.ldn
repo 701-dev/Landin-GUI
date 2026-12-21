@@ -310,7 +310,8 @@ end panel_look
 --- in `area`: the selection's inversion, filled in the highlight; the
 --- frame at the area or, pressed, a pixel inside it, none when the
 --- widget is unframed, in the outline token or, on the inversion, in
---- the text on the highlight, so that a press shows under it; the
+--- the text on the highlight, so that a press shows under it, and none
+--- when it has no room; the
 --- default ring a pixel outside the area; and the focus rule two
 --- pixels outside, or three beside the default ring, so that a pixel
 --- of the surface always parts the rule from what it surrounds.  The
@@ -325,7 +326,9 @@ public panel_draw: (inout s: frame.session, which: ident.id, area: frame.rect,
     if seen.framed then
         edge := if seen.inset then grow(area, -1) else area end if
         ink := if seen.inverted then token_highlight_text else token_outline end if
-        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: ink))) and drawn
+        if edge.width > 0 and edge.height > 0 then
+            drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: ink))) and drawn
+        end if
     end if
     if seen.ring then
         drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 1), colour: token_outline))) and drawn

@@ -3,8 +3,9 @@
 --  the pointer and the input method are events the test makes, and the
 --  widget is read back from the drawing commands, the snapshot and the
 --  requests (SPEC.md, "Widgets").  The text system is a stub of the
---  test's own (D-118): a grapheme cluster, a UTF-8 lead byte and its
---  continuation bytes, is one cell wide, the cell read through the
+--  test's own (D-118): a grapheme cluster, a UTF-8 lead byte, its
+--  continuation bytes and any combining marks after it, is one cell
+--  wide, the cell read through the
 --  measurer's state pointer, and a line is two pixels taller than a
 --  cell is wide.
 import core/test
@@ -14,8 +15,11 @@ import dev701/gui/layout
 import dev701/gui/measure
 import dev701/gui/theme
 
+--  Where a cluster starts: a UTF-8 lead byte, except a combining
+--  mark's (U+0300 to U+037F, lead bytes 0xCC and 0xCD), which joins the
+--  cluster before it.
 lead: (byte: u8) -> (yes: bool) =
-    yes = byte & 0xc0 <> 0x80
+    yes = byte & 0xc0 <> 0x80 and byte <> 0xcc and byte <> 0xcd
 end lead
 
 stub_advance: (state: ptr u8, style: measure.face, text: []u8) -> (width: i32) =
@@ -181,6 +185,12 @@ backspace_held: [3]frame.event = [(kind: frame.key(code: backspace_key, pressed:
 backspace_up: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: false))]
 backspace_down: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: true))]
 too_long_commit: [1]frame.event = [(kind: frame.commit(text: "12345678901234567"))]
+
+accent_alone: [1]frame.event = [(kind: frame.commit(text: "\xCC\x81"))]
+home_then_e: [2]frame.event = [(kind: frame.key(code: home_key, pressed: true)),
+                               (kind: frame.commit(text: "e"))]
+backspace_once: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: true))]
+flat_press: [1]frame.event = [(kind: frame.pointer(x: 5, y: 20, pressed: true))]
 
 named: (key: []u8) -> (which: ident.id) =
     which = ident.child(ident.root(), key)
@@ -732,6 +742,19 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     frame.finish(s)
     test.check(each, wrote(s, named("name"), "Ok", theme.token_disabled), "the disabled field's text")
     test.check(each, drew(s, named("name"), true, (x: 2, y: 5, width: 8, height: 1), theme.token_disabled), "struck through its middle")
+    --  A pressed panel button one pixel high draws no frame with no
+    --  room.
+    frame.start(s, flat_press, frame.instant(3))
+    _ = button(s, small, named("ok"), ident.root(), (x: 0, y: 20, width: 40, height: 1), "OK", true, false)
+    frame.finish(s)
+    for item in frame.commands(s) do
+        match item.kind
+            frame.fill(at, ink): test.check(each, at.width >= 0 and at.height >= 0, "no fill of negative size")
+            frame.outline(at, ink): test.check(each, at.width > 0 and at.height > 0, "no outline of negative size")
+            frame.text(at, clip, ink, face, first, length): begin
+            end
+        end match
+    end for
     --  A disabled panel button one pixel high draws nothing outside it.
     flat: frame.rect = (x: 0, y: 20, width: 40, height: 1)
     frame.start(s, no_events, frame.instant(2))
@@ -887,3 +910,41 @@ test_keys_the_input_method_took_stay_its: (inout each: test.case) -> none =
     after := two_fields(s, st, enter, 18, a, b)
     test.check(each, after.first.submitted, "Enter acts after it")
 end test_keys_the_input_method_took_stay_its
+
+test_the_caret_stays_on_a_boundary: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    _ = type_into(s, st, no_events, 0, e)
+    _ = type_into(s, st, tab, 1, e)
+    --  A combining accent alone, then an e before it: the two make one
+    --  cluster, and the caret goes past it, not into it.
+    _ = type_into(s, st, accent_alone, 2, e)
+    _ = type_into(s, st, home_then_e, 3, e)
+    test.equal_bytes(each, value(e), "e\xCC\x81")
+    test.equal_u64(each, u64(e.caret), 3)
+    _ = type_into(s, st, backspace_once, 4, e)
+    test.equal_u64(each, u64(e.length), 0)
+    --  A caret the application left inside a cluster is moved to its end.
+    e.text[0] = 0x61
+    e.text[1] = 0xcc
+    e.text[2] = 0x81
+    e.length = 3
+    e.caret = 2
+    _ = type_into(s, st, no_events, 5, e)
+    test.equal_u64(each, u64(e.caret), 3)
+end test_the_caret_stays_on_a_boundary
