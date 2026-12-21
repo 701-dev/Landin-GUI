@@ -176,9 +176,11 @@ steer: (inout s: session, events: []event) -> none =
         happened := events[index]
         match happened.kind
             key(code, pressed): begin
-                bound := binding_of(s, code, pressed)
-                if bound.found and not s.composing then
-                    navigate(s, bound.act, index)
+                if keyed(s, code, pressed) then
+                    bound := binding_of(s, code, pressed)
+                    if bound.found then
+                        navigate(s, bound.act, index)
+                    end if
                 end if
             end
             turn(steps): begin
@@ -208,6 +210,33 @@ steer: (inout s: session, events: []event) -> none =
         end match
     end for
 end steer
+
+--  Whether a key event may take an action.  While a composition is
+--  open no key does, and a key pressed then is the input method's until
+--  its release, which takes no action either, even when the
+--  composition has closed by then.  The session holds up to eight such
+--  keys; the release of a ninth acts as any release does.
+keyed: (inout s: session, code: u32, pressed: bool) -> (acts: bool) =
+    mut at := s.held_count
+    for index in usize(0)..<s.held_count do
+        if s.held_keys[index] == code then
+            at = index
+        end if
+    end for
+    if pressed then
+        acts = not s.composing
+        if s.composing and at == s.held_count and s.held_count < lenof s.held_keys then
+            s.held_keys[s.held_count] = code
+            s.held_count = s.held_count + 1
+        end if
+        return
+    end if
+    acts = not s.composing and at == s.held_count
+    if at < s.held_count then
+        s.held_count = s.held_count - 1
+        s.held_keys[at] = s.held_keys[s.held_count]
+    end if
+end keyed
 
 --  The action the first binding of `code` on that edge names.
 binding_of: (s: session, code: u32, pressed: bool) -> (act: action, found: bool) =

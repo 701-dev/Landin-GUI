@@ -611,7 +611,7 @@ fields: (inout s: session, escaping into s events: []event, at: u64) -> none =
     start(s, events, instant(at))
     _ = appear(s, named("name"), ident.root(), true)
     if has_focus(s, named("name")) then
-        _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10))
+        _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10), true)
     end if
     _ = appear(s, named("ok"), ident.root(), true)
     finish(s)
@@ -664,7 +664,7 @@ test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
     start(s, opened, instant(7))
     _ = appear(s, named("name"), ident.root(), true)
     _ = appear(s, named("ok"), ident.root(), true)
-    _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10))
+    _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10), true)
     finish(s)
     test.check(each, not composing(s), "the composition is the widget's that held focus")
     --  With nothing focused a text event is addressed to nothing and

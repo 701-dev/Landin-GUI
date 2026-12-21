@@ -398,11 +398,11 @@ pointer click armed across frames. The field edits caller storage by
 the measure's clusters and shows, commits and cancels a composition,
 keys waiting while one is open. `frame` gains text runs, node values
 and deeds with their event. `SPEC.md` [0240], [0250], [0600] to
-[0730]; D-126 to D-130; `widget_test.ldn` ten cases, `form_test.ldn`
+[0730]; D-126 to D-130; `widget_test.ldn` eleven cases, `form_test.ldn`
 three. Reviews fixed text addressed after focus moved, values on
-refused nodes, composition state split between session and field, line
-breaks, refusal counts, stale presses, the panel evidence, small boxes
-and struck fields. SR-124 to SR-126 filed.
+refused nodes, split composition state, keys the input method took,
+line breaks, refusal counts, stale presses, panel evidence, tiny
+boxes and struck fields. SR-124 to SR-126 filed.
 
 ### R3 gate
 

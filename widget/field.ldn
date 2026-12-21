@@ -217,7 +217,7 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     if focused_now then
         _ = frame.draw(s, (widget: which, kind: frame.fill(area: layout.intersect(placed_caret, seen_clip),
                                                            colour: ink)))
-        _ = frame.compose(s, which, placed_caret)
+        _ = frame.compose(s, which, placed_caret, e.preedit_length > 0)
     end if
     if frame.describe(s, which, parent, frame.role_text_field, flags, area, name) then
         _ = frame.value(s, which, e.text[0..<e.length])

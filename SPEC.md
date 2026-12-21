@@ -185,7 +185,8 @@ An instant at or before the frame's time asks for a frame at once.
 Pinned by `test_time_and_wake`.
 
 [0210] `compose` names the widget whose text the input method composes,
-with its caret's rectangle, and `focus` the widget asked to take focus,
+with its caret's rectangle and whether it holds an open composition
+(`holding`, [0700]), and `focus` the widget asked to take focus,
 which the session also honours as [0350] says; each is absent when
 nothing asked. A request naming the absent id is
 refused and counted (`absent_ids`). The first request of a kind in a
@@ -657,7 +658,13 @@ delivery is refused, is addressed to none and changes nothing. A
 composition is open, and `frame.composing` true, from a `preedit` with
 text until a `commit`, a `preedit` with no text, or the finish of a
 frame after which the widget that held focus when the composition was
-taken holds focus no longer or made no composition request ([0210]).
+taken holds focus no longer or made no composition request ([0210])
+saying it holds the composition, as a field does not whose first
+composition was refused ([0710]). A key pressed while a composition is
+open is the input method's until it is released, and its release takes
+no action either, in the same frame or a later one, even when the
+composition has closed by then; the session holds up to eight such
+keys, and the release of a further one acts as any release does.
 That widget, while its composition was open when a frame started, is
 the frame's `frame.composer`; no other field holds a composition in
 that frame.
@@ -667,8 +674,9 @@ belong to the input method, not to focus, a field's submission, a
 default button or a modal. Pinned by
 `test_keys_wait_for_the_input_method` in `frame/focus_test.ldn`,
 `test_a_field_composes_with_the_input_method`,
-`test_text_goes_where_focus_was` and
-`test_the_session_owns_the_composition`.
+`test_text_goes_where_focus_was`,
+`test_the_session_owns_the_composition` and
+`test_keys_the_input_method_took_stay_its`.
 
 [0710] A text field has the role `text_field` and is a stop. Its value,
 its caret and its composition are in a `widget.editor` over storage the
@@ -725,7 +733,7 @@ input method. Pinned by `test_a_field_edits_its_value`,
 box and a button, laid out by `layout.arrange`, with no window and no
 loop, each read through its drawing commands, its snapshot and its
 requests. In a 128 by 64 `panel` the panel's three keys alone reach
-every widget, submit the field, check the box and press the button; the
+every focusable widget, submit the field, check the box and press the button; the
 panel has no input method, and its text comes as a keypad's `commit`.
 In a `host` a desktop's keys and its pointer operate it, and the field
 is given a composition that is committed and one that is cancelled, and

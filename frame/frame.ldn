@@ -159,12 +159,14 @@ end snapshot
 --- What the frame asks of the caller.  `wake` is the earliest instant
 --- at which the frame would look different without new input, `never`
 --- when no time is needed.  `compose` is the widget whose text the
---- input method composes, with `caret` its caret's rectangle, or absent.
+--- input method composes, with `caret` its caret's rectangle, or absent,
+--- and `holding` whether it holds an open composition.
 --- `focus` is the widget asked to take focus, or absent.
 public requests: type = struct
     wake: instant
     compose: ident.id
     caret: rect
+    holding: bool
     focus: ident.id
 end requests
 
@@ -219,9 +221,12 @@ public session: type = struct
     next_letters: []mut u8
     relettered: bool
     letters_used: usize
+    lettered: bool
     composing: bool
     composer: ident.id
     composed_by: ident.id
+    held_keys: [8]u32
+    held_count: usize
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -248,14 +253,14 @@ public over: (store: []mut entry, widgets: []mut widget,
          command_count: 0, requests: quiet(), report: zeroed, keys: [],
          deeds: [], next_keys: [], next_deeds: [], rebound: false, deed_count: 0, focused: ident.absent(), entered: false,
          modal: ident.absent(), modal_next: ident.absent(), letters: [],
-         next_letters: [], relettered: false, letters_used: 0,
+         next_letters: [], relettered: false, letters_used: 0, lettered: false,
          composing: false, composer: ident.absent(),
-         composed_by: ident.absent())
+         composed_by: ident.absent(), held_keys: zeroed, held_count: 0)
 end over
 
 quiet: () -> (asked: requests) =
     asked = (wake: never, compose: ident.absent(),
-             caret: (x: 0, y: 0, width: 0, height: 0),
+             caret: (x: 0, y: 0, width: 0, height: 0), holding: false,
              focus: ident.absent())
 end quiet
 
@@ -287,6 +292,7 @@ public start: (inout s: session, escaping into s events: []event,
     if s.relettered then
         s.letters = s.next_letters
         s.relettered = false
+        s.lettered = true
     end if
     s.deed_count = 0
     s.modal_next = ident.absent()
@@ -464,7 +470,7 @@ public write: (inout s: session, which: ident.id, area: rect, clip: rect,
         return
     end if
     at := s.letters_used
-    if s.command_count >= lenof s.commands or lenof run > lenof s.letters - at then
+    if not s.lettered or s.command_count >= lenof s.commands or lenof run > lenof s.letters - at then
         s.report.commands_refused = s.report.commands_refused + 1
         return
     end if
@@ -584,7 +590,7 @@ end composer
 --- event with text until a `commit`, a `preedit` without text, or the
 --- finish of a frame after which that widget, the one that held focus
 --- when the composition was taken, holds focus no longer or made no
---- `compose` request.  While it is open,
+--- `compose` request that says it holds the composition.  While it is open,
 --- keys take no action (SPEC.md, "The input method").
 public composing: (s: session) -> (yes: bool) =
     yes = s.composing
@@ -599,9 +605,11 @@ public wake_at: (inout s: session, at: instant) -> none =
 end wake_at
 
 --- Ask the input method to compose text into `which`, its caret at
---- `caret`.  The first request of a frame stands; a later one is
---- refused, and false.
-public compose: (inout s: session, which: ident.id, caret: rect) -> (asked: bool) =
+--- `caret`; `holding` says whether `which` holds an open composition
+--- after the frame's events.  The first request of a frame stands; a
+--- later one is refused, and false.
+public compose: (inout s: session, which: ident.id, caret: rect, holding: bool)
+                -> (asked: bool) =
     asked = false
     if not s.open then
         return
@@ -616,6 +624,7 @@ public compose: (inout s: session, which: ident.id, caret: rect) -> (asked: bool
     end if
     s.requests.compose = which
     s.requests.caret = caret
+    s.requests.holding = holding
     asked = true
 end compose
 
@@ -652,7 +661,7 @@ public finish: (inout s: session) -> none =
     end if
     settle(s)
     if s.composer == ident.absent() or s.requests.compose <> s.composer or
-      s.focused <> s.composer then
+      s.focused <> s.composer or not s.requests.holding then
         s.composing = false
     end if
     for index in usize(0)..<s.widget_count do
