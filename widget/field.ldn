@@ -152,6 +152,7 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
                             scroll := scrolled(st, e, room)
                             here := place(st, (x: x, y: y, width: 0, height: 0), area)
                             e.caret = m.fit(m.state, face, e.text[0..<e.length], here.x - tx + scroll)
+                            snap(st, e)
                         end if
                     end if
                 end

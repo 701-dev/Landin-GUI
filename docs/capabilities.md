@@ -121,7 +121,7 @@ becomes a history.
   three keys and in a desktop viewport by keys, pointer and an input
   method, through the
   focused field's disappearance and a store of one record ([0730]).
-  Shown by `refine test`, module `widget`, twelve cases in
+  Shown by `refine test`, module `widget`, thirteen cases in
   `widget_test.ldn` and three in `form_test.ldn`.
 
 ## What does not exist yet

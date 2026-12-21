@@ -207,9 +207,10 @@ counted (`names_cut`). Pinned by `test_full_lists_refuse`.
 [0250] `frame.value(which, text)` gives the node last added in the frame
 its value, a text field's text, copied into the snapshot's text as a
 name is and read back by `frame.value_of`; a node has an empty value
-until given one. It is refused outside a frame and when the last node
-of the frame is not `which`'s, as when `which`'s node was refused, so a
-value never lands on another widget's node. A
+until given one. It is refused outside a frame, and refused and
+counted in `names_cut` when the last node of the frame is not
+`which`'s, as when `which`'s node was refused, so a value never lands
+on another widget's node. A
 value that does not fit is left out whole: the node keeps an empty
 value, `value_cut` set, counted in `names_cut`. Pinned by
 `test_text_runs_and_values`.
@@ -701,7 +702,8 @@ space; `next_item` and
 start or the end; `erase_previous` and `erase_next` erase from the
 caret to the boundary before or after it; the caret stays on a boundary
 `step` gives, so one inside a cluster, as after text that joins the
-cluster before it or where the application left it, moves to that
+cluster before it, where a pointer's press put it at a cut that is no
+caret's boundary, or where the application left it, moves to that
 cluster's end; `activate` submits the field
 when no composition is open; and `press` and every other action do
 nothing, as Space is text in a field. While a composition is open it
@@ -717,8 +719,9 @@ field's node has the field's value ([0250]), never its composition.
 Pinned by `test_a_field_edits_its_value`,
 `test_a_field_composes_with_the_input_method`,
 `test_text_goes_where_focus_was`,
-`test_the_session_owns_the_composition` and
-`test_the_caret_stays_on_a_boundary`.
+`test_the_session_owns_the_composition`,
+`test_the_caret_stays_on_a_boundary` and
+`test_a_press_puts_the_caret_on_a_boundary`.
 
 [0720] A field draws the value before its caret, the composition and
 the rest of the value as runs in the `body` face, one after the other

@@ -979,3 +979,46 @@ test_the_caret_stays_on_a_boundary: (inout each: test.case) -> none =
     _ = type_into(s, st, end_left_two_backspaces, 9, e)
     test.equal_u64(each, u64(e.length), 0)
 end test_the_caret_stays_on_a_boundary
+
+--  A measure whose `fit` may cut between any two bytes, finer than the
+--  caret's boundaries.
+loose_fit: (state: ptr u8, style: measure.face, text: []u8, room: i32) -> (bytes: usize) =
+    wide := usize(room / i32(state.val))
+    bytes = if wide < lenof text then wide else lenof text end if
+end loose_fit
+
+click_mid: [1]frame.event = [(kind: frame.pointer(x: 14, y: 10, pressed: true))]
+
+test_a_press_puts_the_caret_on_a_boundary: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    m: measure.measurer = (advance: stub_advance, fit: loose_fit, line: stub_line, step: stub_step,
+                           state: addr cell)
+    st: style = (profile: profile_host, measurer: m, sizes: theme.host_sizes(10),
+                 direction: layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    e.text[0] = 0x65
+    e.text[1] = 0xcc
+    e.text[2] = 0x81
+    e.length = 3
+    --  The press is a cell in, where `fit` cuts after one byte, inside
+    --  the accented e: the caret goes to the cluster's end at once, and
+    --  an idle frame leaves it there.
+    _ = type_into(s, st, click_mid, 0, e)
+    test.equal_u64(each, u64(e.caret), 3)
+    _ = type_into(s, st, no_events, 1, e)
+    test.equal_u64(each, u64(e.caret), 3)
+end test_a_press_puts_the_caret_on_a_boundary
