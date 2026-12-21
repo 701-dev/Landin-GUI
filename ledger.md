@@ -16,4 +16,4 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Owed
 
-- Report phase R2 completion (R2.10 at `57015f533bac`, D-56, R2 gate claimed, open questions Q-52 and Q-53) to Jan.
+(none)
