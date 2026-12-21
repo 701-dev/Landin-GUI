@@ -1,0 +1,373 @@
+--  The first widgets: a label, a button and a check box here, and the
+--  single-line text field in `field.ldn` (SPEC.md, "Widgets").  A widget
+--  is a call made in every frame that shows it (D-6): it declares itself
+--  to the frame with its id, takes the input of the frame that concerns
+--  it, draws itself from the theme's tokens under the profile it is
+--  given, and adds its node to the accessibility snapshot.  What it
+--  shows is the application's own value, passed in and handed back;
+--  nothing is kept by address and nothing is called back (D-126).
+import dev701/gui/frame
+import dev701/gui/ident
+import dev701/gui/layout
+import dev701/gui/measure
+import dev701/gui/theme
+
+--- The theme profile a widget is drawn under: the `panel`, one bit,
+--- or the `host`, a desktop's or a browser's colours.
+public profile: type = distinct u8
+
+public profile_panel: profile = profile(0)
+public profile_host: profile = profile(1)
+
+--- What every widget of a frame is drawn with: the profile, the
+--- caller's text measure, the profile's size tokens and the text
+--- direction.
+public style: type = struct
+    profile: profile
+    measurer: measure.measurer
+    sizes: theme.sizes
+    direction: layout.direction
+end style
+
+--  The flag a button or a check box keeps in its record's first word
+--  while the pointer's press that armed it is held.
+armed_flag: u64 = 1
+
+--- The size a label needs to show `name` whole: its advance, and its
+--- face's line.
+public label_size: (st: style, name: []u8) -> (size: layout.size) =
+    size = measure.extent(st.measurer, measure.face_label, name)
+end label_size
+
+--- The size a button needs to show `name` whole: its text, the inset
+--- and the frame on every side, and at least the least pointer target.
+public button_size: (st: style, name: []u8) -> (size: layout.size) =
+    text := measure.extent(st.measurer, measure.face_label, name)
+    pad := 2 * (1 + st.sizes.inset)
+    size = (width: larger(text.width + pad, st.sizes.target_min),
+            height: larger(text.height + pad, st.sizes.target_min))
+end button_size
+
+--- The size a check box needs to show its box and `name` whole: the
+--- box, a line square, the label space and the text, inside a frame and
+--- its inset on the `panel`, and at least the least pointer target high.
+public checkbox_size: (st: style, name: []u8) -> (size: layout.size) =
+    text := measure.extent(st.measurer, measure.face_label, name)
+    pad := if st.profile == profile_panel then 2 * (1 + st.sizes.inset) else 0 end if
+    size = (width: pad + text.height + st.sizes.spacing_label + text.width,
+            height: larger(text.height + pad, st.sizes.target_min))
+end checkbox_size
+
+--- A label: text that names what is next to it, takes no focus and no
+--- input, and is cut with an ellipsis where `area` is too narrow.  False
+--- when it was not declared ([0130]).
+public label: (inout s: frame.session, st: style, which: ident.id, parent: ident.id,
+               area: frame.rect, name: []u8) -> (shown: bool) =
+    shown = frame.appear(s, which, parent, false)
+    if not shown then
+        return
+    end if
+    lh := line_of(st, measure.face_label)
+    y := area.y + (area.height - lh) / 2
+    cut := fitted(st, measure.face_label, name, area.width)
+    inscribe(s, st, which, area, area.x, y, area, measure.face_label, theme.token_text, name, cut.shown,
+             cut.elided)
+    _ = frame.describe(s, which, parent, frame.role_label, frame.states(0), area, name)
+end label
+
+--- A button.  `pressed` is true in the frame whose input activated it:
+--- `act_activate` or `act_press` delivered to it, or the pointer's
+--- press and release both inside `area`.  A disabled button takes
+--- neither.  `default` marks the default action, drawn with its ring.
+public button: (inout s: frame.session, st: style, which: ident.id, parent: ident.id,
+                area: frame.rect, name: []u8, enabled: bool, default: bool)
+               -> (pressed: bool) =
+    pressed = false
+    if not frame.appear_as(s, which, parent, frame.reach_stop, enabled) then
+        return
+    end if
+    clicked := operate(s, which, area, enabled)
+    pressed = clicked.done
+    mut flags := common_states(s, which, enabled)
+    if clicked.armed then
+        flags = flags | frame.state_pressed
+    end if
+    if default then
+        flags = flags | frame.state_default
+    end if
+    face := measure.face_label
+    lh := line_of(st, face)
+    pad := 1 + st.sizes.inset
+    cut := fitted(st, face, name, area.width - 2 * pad)
+    x := area.x + (area.width - cut.width) / 2
+    y := area.y + (area.height - lh) / 2
+    clip := theme.grow(area, -1)
+    if st.profile == profile_panel then
+        seen := theme.panel_look(flags, false, lh)
+        _ = theme.panel_draw(s, which, area, seen)
+        ink := panel_text(seen, enabled)
+        inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
+        strike(s, st, which, area, seen, x, y, cut.width, lh, ink)
+    else
+        _ = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: theme.token_chrome)))
+        held := has(flags, frame.state_pressed)
+        bevel(s, st, which, area, held)
+        edge := if enabled then theme.token_outline else theme.token_disabled end if
+        _ = frame.draw(s, (widget: which, kind: frame.outline(area: area, colour: edge)))
+        mut focus_from := 1
+        if default then
+            ring(s, which, area, 2, st.sizes.default_ring, theme.token_outline)
+            focus_from = 2 + st.sizes.default_ring
+        end if
+        if has(flags, frame.state_focused) then
+            ring(s, which, area, focus_from, st.sizes.focus_indicator, theme.token_focus)
+        end if
+        ink := if enabled then theme.token_text else theme.token_disabled end if
+        inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
+    end if
+    _ = frame.describe(s, which, parent, frame.role_button, flags, area, name)
+end button
+
+--- A check box showing `checked`, the application's value.  It takes
+--- input as a button does, and `now` is the value after it: `checked`
+--- turned over when it was activated, which `changed` says.
+public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: ident.id,
+                  area: frame.rect, name: []u8, enabled: bool, checked: bool)
+                 -> (now: bool, changed: bool) =
+    now = checked
+    changed = false
+    if not frame.appear_as(s, which, parent, frame.reach_stop, enabled) then
+        return
+    end if
+    clicked := operate(s, which, area, enabled)
+    if clicked.done then
+        now = not checked
+        changed = true
+    end if
+    mut flags := common_states(s, which, enabled)
+    if clicked.armed then
+        flags = flags | frame.state_pressed
+    end if
+    if now then
+        flags = flags | frame.state_checked
+    end if
+    face := measure.face_label
+    lh := line_of(st, face)
+    pad := if st.profile == profile_panel then 1 + st.sizes.inset else 0 end if
+    side := if st.profile == profile_panel then larger(lh - 2, 3) else lh end if
+    box: frame.rect = (x: area.x + pad, y: area.y + (area.height - side) / 2, width: side,
+                       height: side)
+    x := box.x + lh + st.sizes.spacing_label
+    y := area.y + (area.height - lh) / 2
+    room := area.x + area.width - pad - x
+    cut := fitted(st, face, name, room)
+    clip := if st.profile == profile_panel then theme.grow(area, -1) else area end if
+    if st.profile == profile_panel then
+        seen := theme.panel_look(flags, true, lh)
+        _ = theme.panel_draw(s, which, area, seen)
+        ink := panel_text(seen, enabled)
+        _ = frame.draw(s, (widget: which, kind: frame.outline(area: place(st, box, area), colour: ink)))
+        if seen.box == theme.glyph_box_mark then
+            mark := if side >= 5 then theme.grow(box, -2) else box end if
+            _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
+        end if
+        inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
+        strike(s, st, which, area, seen, x, y, cut.width, lh, ink)
+    else
+        well := if has(flags, frame.state_pressed) then theme.token_chrome else theme.token_surface end if
+        ink := if enabled then theme.token_text else theme.token_disabled end if
+        edge := if enabled then theme.token_outline else theme.token_disabled end if
+        placed := place(st, box, area)
+        _ = frame.draw(s, (widget: which, kind: frame.fill(area: placed, colour: well)))
+        _ = frame.draw(s, (widget: which, kind: frame.outline(area: placed, colour: edge)))
+        if now then
+            mark := theme.grow(box, -larger(side / 4, 2))
+            _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
+        end if
+        if has(flags, frame.state_focused) then
+            ring(s, which, area, 1, st.sizes.focus_indicator, theme.token_focus)
+        end if
+        inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
+    end if
+    _ = frame.describe(s, which, parent, frame.role_checkbox, flags, area, name)
+end checkbox
+
+--  The input a button or a check box takes in this frame.  `done` when
+--  an activation was delivered to it or the pointer was pressed and
+--  released inside `area`; `armed` while a press inside it is held,
+--  kept in its record from frame to frame when it has one.  A press
+--  inside asks for focus.  A disabled widget, or one input may not
+--  reach, takes nothing and is not armed.
+operate: (inout s: frame.session, which: ident.id, area: frame.rect, enabled: bool)
+         -> (done: bool, armed: bool) =
+    done = false
+    held := frame.find(s, which)
+    armed = held.found and s.store[held.slot].data[0] & armed_flag <> 0
+    live := enabled and frame.reachable(s, which)
+    if not live then
+        armed = false
+    else
+        acts := frame.acted(s, which, frame.act_activate) + frame.acted(s, which, frame.act_press)
+        done = acts > 0
+        mut asks := false
+        for happened in frame.events(s) do
+            match happened.kind
+                frame.pointer(x, y, pressed): begin
+                    hit := inside(area, x, y)
+                    if pressed then
+                        armed = hit
+                        asks = asks or hit
+                    else
+                        if armed and hit then
+                            done = true
+                        end if
+                        armed = false
+                    end if
+                end
+                frame.key(code, pressed): begin
+                end
+                frame.turn(steps): begin
+                end
+                frame.commit(text): begin
+                end
+                frame.preedit(text, caret): begin
+                end
+            end match
+        end for
+        if asks then
+            _ = frame.focus(s, which)
+        end if
+    end if
+    if held.found then
+        s.store[held.slot].data[0] = if armed then armed_flag else 0 end if
+    end if
+end operate
+
+--  The states every focusable widget shares: focusable when enabled,
+--  else disabled, and focused when keys act on it.
+common_states: (s: frame.session, which: ident.id, enabled: bool) -> (flags: frame.states) =
+    flags = frame.state_disabled
+    if enabled then
+        flags = frame.state_focusable
+        if frame.has_focus(s, which) then
+            flags = flags | frame.state_focused
+        end if
+    end if
+end common_states
+
+--- Whether the point `x`, `y` is inside `area`.
+public inside: (area: frame.rect, x: i32, y: i32) -> (yes: bool) =
+    yes = x >= area.x and y >= area.y and x - area.x < area.width and y - area.y < area.height
+end inside
+
+--- A part laid out from the start of `area`, placed for the text
+--- direction: as it is in left-to-right text, mirrored across `area`'s
+--- centre in right-to-left ([0400]).
+public place: (st: style, part: frame.rect, area: frame.rect) -> (placed: frame.rect) =
+    placed = part
+    if layout.mirrored(st.direction) then
+        placed = layout.mirror(part, area)
+    end if
+end place
+
+--- A face's line height under the style's measure.
+public line_of: (st: style, face: measure.face) -> (height: i32) =
+    measures := st.measurer.line(st.measurer.state, face)
+    height = measures.height
+end line_of
+
+--  How much of `text` shows in `room`, and how wide that is with the
+--  ellipsis when there is one.
+fitted: (st: style, face: measure.face, text: []u8, room: i32)
+        -> (shown: usize, elided: bool, width: i32) =
+    cut := measure.elide(st.measurer, face, text, room)
+    shown = cut.shown
+    elided = cut.elided
+    m := st.measurer
+    width = m.advance(m.state, face, text[0..<shown])
+    if elided then
+        width = width + m.advance(m.state, face, measure.ellipsis)
+    end if
+end fitted
+
+--  Write the first `shown` bytes of `text` with their pen at `x`, `y`,
+--  and the ellipsis after them when `elided`, each placed for the text
+--  direction within `area` and shown inside `clip`.
+inscribe: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, x: i32,
+           y: i32, clip: frame.rect, face: measure.face, colour: frame.token, text: []u8,
+           shown: usize, elided: bool) -> none =
+    m := st.measurer
+    lh := line_of(st, face)
+    seen := place(st, clip, area)
+    mut pen := x
+    if shown > 0 then
+        run := text[0..<shown]
+        wide := m.advance(m.state, face, run)
+        box: frame.rect = (x: pen, y: y, width: wide, height: lh)
+        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), run)
+        pen = pen + wide
+    end if
+    if elided then
+        wide := m.advance(m.state, face, measure.ellipsis)
+        box: frame.rect = (x: pen, y: y, width: wide, height: lh)
+        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), measure.ellipsis)
+    end if
+end inscribe
+
+--  The `panel`'s text colour for a look: paper on the inversion, the
+--  disabled token for a disabled widget, else ink.
+panel_text: (seen: theme.look, enabled: bool) -> (ink: frame.token) =
+    ink = theme.token_text
+    if seen.inverted then
+        ink = theme.token_highlight_text
+    elsif not enabled then
+        ink = theme.token_disabled
+    end if
+end panel_text
+
+--  On the `panel`, a disabled label too small for the sparse pattern
+--  is struck through: a one pixel rule across its text's middle.
+strike: (inout s: frame.session, st: style, which: ident.id, area: frame.rect,
+         seen: theme.look, x: i32, y: i32, width: i32, lh: i32, ink: frame.token) -> none =
+    if seen.label == theme.label_struck and width > 0 then
+        rule: frame.rect = (x: x, y: y + lh / 2, width: width, height: 1)
+        _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, rule, area), colour: ink)))
+    end if
+end strike
+
+--  The `host`'s bevel, a pixel inside the frame: light above and at the
+--  start, shadow below and at the end, and the two swapped while the
+--  widget is pressed.
+bevel: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, held: bool) -> none =
+    inner := theme.grow(area, -1)
+    if inner.width < 2 or inner.height < 2 then
+        return
+    end if
+    lit := if held then theme.token_shadow else theme.token_light end if
+    dark := if held then theme.token_light else theme.token_shadow end if
+    top: frame.rect = (x: inner.x, y: inner.y, width: inner.width, height: 1)
+    head: frame.rect = (x: inner.x, y: inner.y, width: 1, height: inner.height)
+    bottom: frame.rect = (x: inner.x, y: inner.y + inner.height - 1, width: inner.width, height: 1)
+    tail: frame.rect = (x: inner.x + inner.width - 1, y: inner.y, width: 1, height: inner.height)
+    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, top, area), colour: lit)))
+    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, head, area), colour: lit)))
+    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, bottom, area), colour: dark)))
+    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, tail, area), colour: dark)))
+end bevel
+
+--  A ring `count` pixels thick around `area`, its innermost outline
+--  `offset` pixels outside it.
+ring: (inout s: frame.session, which: ident.id, area: frame.rect, offset: i32, count: i32,
+       colour: frame.token) -> none =
+    for step in 0..<count do
+        _ = frame.draw(s, (widget: which, kind: frame.outline(area: theme.grow(area, offset + step), colour: colour)))
+    end for
+end ring
+
+has: (flags: frame.states, state: frame.states) -> (yes: bool) =
+    yes = flags & state == state
+end has
+
+larger: (a: i32, b: i32) -> (most: i32) =
+    most = if a > b then a else b end if
+end larger

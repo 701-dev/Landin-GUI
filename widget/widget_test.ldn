@@ -1,0 +1,594 @@
+--  refine test runs each test_ routine of this file.  Each drives a
+--  widget through a session with no loop and no window (D-13): keys,
+--  the pointer and the input method are events the test makes, and the
+--  widget is read back from the drawing commands, the snapshot and the
+--  requests (SPEC.md, "Widgets").  The text system is a stub of the
+--  test's own (D-118): a grapheme cluster, a UTF-8 lead byte and its
+--  continuation bytes, is one cell wide, the cell read through the
+--  measurer's state pointer, and a line is two pixels taller than a
+--  cell is wide.
+import core/test
+import dev701/gui/frame
+import dev701/gui/ident
+import dev701/gui/layout
+import dev701/gui/measure
+import dev701/gui/theme
+
+lead: (byte: u8) -> (yes: bool) =
+    yes = byte & 0xc0 <> 0x80
+end lead
+
+stub_advance: (state: ptr u8, style: measure.face, text: []u8) -> (width: i32) =
+    width = 0
+    for byte in text do
+        if lead(byte) then
+            width = width + i32(state.val)
+        end if
+    end for
+end stub_advance
+
+stub_fit: (state: ptr u8, style: measure.face, text: []u8, room: i32) -> (bytes: usize) =
+    bytes = 0
+    mut used := i32(0)
+    mut at := usize(0)
+    while at < lenof text do
+        mut next := at + 1
+        while next < lenof text and not lead(text[next]) do
+            next = next + 1
+        end while
+        used = used + i32(state.val)
+        if used > room then
+            return
+        end if
+        bytes = next
+        at = next
+    end while
+end stub_fit
+
+stub_line: (state: ptr u8, style: measure.face) -> (measures: measure.metrics) =
+    high := i32(state.val) + 2
+    measures = (ascent: high - 2, descent: 2, height: high)
+end stub_line
+
+stub_step: (state: ptr u8, text: []u8, at: usize, forward: bool) -> (next: usize) =
+    next = at
+    if forward then
+        if next < lenof text then
+            next = next + 1
+            while next < lenof text and not lead(text[next]) do
+                next = next + 1
+            end while
+        end if
+    else
+        while next > 0 do
+            next = next - 1
+            if lead(text[next]) then
+                return
+            end if
+        end while
+    end if
+end stub_step
+
+stub: (cell: ptr u8) -> (m: measure.measurer from cell) =
+    m = (advance: stub_advance, fit: stub_fit, line: stub_line, step: stub_step, state: cell)
+end stub
+
+--  The `host` style: cells 8 wide and lines 10 high.  The `panel`'s:
+--  cells 6 wide and lines 8 high, on a display 128 wide.
+host_style: (cell: ptr u8, way: layout.direction) -> (st: style from cell) =
+    st = (profile: profile_host, measurer: stub(cell), sizes: theme.host_sizes(10), direction: way)
+end host_style
+
+panel_style: (cell: ptr u8) -> (st: style from cell) =
+    st = (profile: profile_panel, measurer: stub(cell), sizes: theme.panel_sizes(8, 128),
+          direction: layout.left_to_right)
+end panel_style
+
+--  A desktop's keys: Tab and Shift-Tab, Enter and Space on release,
+--  Backspace, Delete, the arrows, Home, End and Escape.
+tab_key: u32 = 9
+back_tab_key: u32 = 10
+enter_key: u32 = 13
+space_key: u32 = 32
+backspace_key: u32 = 8
+delete_key: u32 = 127
+left_key: u32 = 37
+right_key: u32 = 39
+home_key: u32 = 36
+end_key: u32 = 35
+escape_key: u32 = 27
+
+--  A module constant cannot name another module's constant, so the
+--  actions are written by their numbers in `frame/focus.ldn`.
+desktop: [11]frame.binding = [(code: tab_key, pressed: true, act: frame.action(3)),
+                              (code: back_tab_key, pressed: true, act: frame.action(4)),
+                              (code: enter_key, pressed: false, act: frame.action(9)),
+                              (code: space_key, pressed: false, act: frame.action(10)),
+                              (code: backspace_key, pressed: true, act: frame.action(11)),
+                              (code: delete_key, pressed: true, act: frame.action(12)),
+                              (code: left_key, pressed: true, act: frame.action(6)),
+                              (code: right_key, pressed: true, act: frame.action(5)),
+                              (code: home_key, pressed: true, act: frame.action(13)),
+                              (code: end_key, pressed: true, act: frame.action(14)),
+                              (code: escape_key, pressed: true, act: frame.action(8))]
+
+no_events: [0]frame.event = zeroed
+tab: [1]frame.event = [(kind: frame.key(code: tab_key, pressed: true))]
+back_tab: [1]frame.event = [(kind: frame.key(code: back_tab_key, pressed: true))]
+enter: [2]frame.event = [(kind: frame.key(code: enter_key, pressed: true)),
+                         (kind: frame.key(code: enter_key, pressed: false))]
+space: [2]frame.event = [(kind: frame.key(code: space_key, pressed: true)),
+                         (kind: frame.key(code: space_key, pressed: false))]
+
+--  The events of each test, declared before the sessions that keep
+--  them.
+click: [2]frame.event = [(kind: frame.pointer(x: 20, y: 20, pressed: true)),
+                         (kind: frame.pointer(x: 21, y: 20, pressed: false))]
+down: [1]frame.event = [(kind: frame.pointer(x: 20, y: 20, pressed: true))]
+up_in: [1]frame.event = [(kind: frame.pointer(x: 49, y: 33, pressed: false))]
+up_out: [1]frame.event = [(kind: frame.pointer(x: 50, y: 33, pressed: false))]
+other: [1]frame.event = [(kind: frame.pointer(x: 300, y: 300, pressed: true))]
+typed: [1]frame.event = [(kind: frame.commit(text: "Hi"))]
+edits: [5]frame.event = [(kind: frame.key(code: left_key, pressed: true)),
+                         (kind: frame.commit(text: "\xC3\xA9")),
+                         (kind: frame.key(code: backspace_key, pressed: true)),
+                         (kind: frame.key(code: home_key, pressed: true)),
+                         (kind: frame.commit(text: "O"))]
+tail: [3]frame.event = [(kind: frame.key(code: delete_key, pressed: true)),
+                        (kind: frame.key(code: end_key, pressed: true)),
+                        (kind: frame.key(code: backspace_key, pressed: true))]
+accent: [3]frame.event = [(kind: frame.commit(text: "\xC3\xA9t")),
+                          (kind: frame.key(code: left_key, pressed: true)),
+                          (kind: frame.key(code: left_key, pressed: true))]
+erase_it: [1]frame.event = [(kind: frame.key(code: delete_key, pressed: true))]
+long: [1]frame.event = [(kind: frame.commit(text: "1234567"))]
+point: [1]frame.event = [(kind: frame.pointer(x: 14, y: 10, pressed: true))]
+typed_ab: [1]frame.event = [(kind: frame.commit(text: "ab"))]
+composing: [1]frame.event = [(kind: frame.preedit(text: "kan", caret: 2))]
+keys: [3]frame.event = [(kind: frame.key(code: enter_key, pressed: true)),
+                        (kind: frame.key(code: enter_key, pressed: false)),
+                        (kind: frame.key(code: escape_key, pressed: true))]
+commit_ka: [1]frame.event = [(kind: frame.commit(text: "\xE3\x81\x8B"))]
+cancel: [2]frame.event = [(kind: frame.preedit(text: "ka", caret: 2)),
+                          (kind: frame.preedit(text: "", caret: 0))]
+long_preedit: [1]frame.event = [(kind: frame.preedit(text: "kanjiko", caret: 7))]
+reopen: [1]frame.event = [(kind: frame.preedit(text: "ka", caret: 2))]
+typed_ab_rtl: [1]frame.event = [(kind: frame.commit(text: "ab"))]
+
+named: (key: []u8) -> (which: ident.id) =
+    which = ident.child(ident.root(), key)
+end named
+
+same: (a: frame.rect, b: frame.rect) -> (yes: bool) =
+    yes = a.x == b.x and a.y == b.y and a.width == b.width and a.height == b.height
+end same
+
+--  Whether `which` drew a filled (or, with `filled` false, an outlined)
+--  rectangle `area` in `colour`.
+drew: (s: frame.session, which: ident.id, filled: bool, area: frame.rect, colour: frame.token)
+      -> (yes: bool) =
+    yes = false
+    for item in frame.commands(s) do
+        if item.widget == which then
+            match item.kind
+                frame.fill(at, ink): yes = yes or (filled and same(at, area) and ink == colour)
+                frame.outline(at, ink): yes = yes or (not filled and same(at, area) and ink == colour)
+                frame.text(at, clip, ink, face, first, length): begin
+                end
+            end match
+        end if
+    end for
+end drew
+
+--  Whether `which` wrote the run `bytes` in `colour`.
+wrote: (s: frame.session, which: ident.id, bytes: []u8, colour: frame.token) -> (yes: bool) =
+    yes = false
+    letters := frame.letters(s)
+    for item in frame.commands(s) do
+        if item.widget == which then
+            match item.kind
+                frame.fill(at, ink): begin
+                end
+                frame.outline(at, ink): begin
+                end
+                frame.text(at, clip, ink, face, first, length): begin
+                    if ink == colour and length == lenof bytes then
+                        mut equal := true
+                        for byte, index in bytes do
+                            equal = equal and letters[first + index] == byte
+                        end for
+                        yes = yes or equal
+                    end if
+                end
+            end match
+        end if
+    end for
+end wrote
+
+--  The pen of the first run `which` wrote, or the absent rectangle.
+first_run: (s: frame.session, which: ident.id) -> (area: frame.rect, clip: frame.rect) =
+    area = (x: 0, y: 0, width: 0, height: 0)
+    clip = area
+    for item in frame.commands(s) do
+        if item.widget == which then
+            match item.kind
+                frame.fill(at, ink): begin
+                end
+                frame.outline(at, ink): begin
+                end
+                frame.text(at, shown, ink, face, first, length): begin
+                    if area.height == 0 then
+                        area = at
+                        clip = shown
+                    end if
+                end
+            end match
+        end if
+    end for
+end first_run
+
+--  The position in the shown snapshot of the node of `which`, if any.
+node_of: (view: frame.snapshot, which: ident.id) -> (at: usize, found: bool) =
+    at = 0
+    found = false
+    for index in usize(0)..<view.count do
+        if view.nodes[index].which == which then
+            at = index
+            found = true
+            return
+        end if
+    end for
+end node_of
+
+--  The states of the shown snapshot's first node.
+first_states: (s: frame.session) -> (flags: frame.states) =
+    view := frame.shown(s)
+    flags = view.nodes[0].states
+end first_states
+
+holds_state: (flags: frame.states, state: frame.states) -> (yes: bool) =
+    yes = flags & state == state
+end holds_state
+
+test_a_label_names_and_takes_nothing: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [8]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [32]u8 = zeroed
+    mut done: [4]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    area: frame.rect = (x: 4, y: 2, width: 80, height: 14)
+    size := label_size(st, "Name")
+    test.check(each, size.width == 32 and size.height == 10, "a label measures its text")
+    frame.start(s, tab, frame.instant(0))
+    test.check(each, label(s, st, named("label"), ident.root(), area, "Name"), "the label is declared")
+    frame.finish(s)
+    test.check(each, frame.focused(s) == ident.absent(), "Tab finds no stop in a label")
+    test.check(each, wrote(s, named("label"), "Name", theme.token_text), "the label writes its text")
+    pen := first_run(s, named("label"))
+    test.check(each, same(pen.area, (x: 4, y: 4, width: 32, height: 10)), "at its start, centred on the line")
+    view := frame.shown(s)
+    test.equal_u64(each, u64(view.count), 1)
+    test.check(each, view.nodes[0].role == frame.role_label and view.nodes[0].states == frame.states(0), "a label's node has its role and no state")
+    test.equal_bytes(each, frame.name_of(view, 0), "Name")
+    --  Too narrow: the text is cut at a cluster with an ellipsis, and
+    --  the name stays whole.
+    frame.start(s, no_events, frame.instant(1))
+    _ = label(s, st, named("label"), ident.root(), (x: 0, y: 0, width: 28, height: 10), "Name")
+    frame.finish(s)
+    test.check(each, wrote(s, named("label"), "Na", theme.token_text), "two cells show beside the ellipsis")
+    test.check(each, wrote(s, named("label"), measure.ellipsis, theme.token_text), "then the ellipsis")
+    test.equal_bytes(each, frame.name_of(frame.shown(s), 0), "Name")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+end test_a_label_names_and_takes_nothing
+
+--  One frame with one button, `enabled` or not and the default or not.
+press_button: (inout s: frame.session, st: style, escaping into s events: []frame.event,
+               at: u64, enabled: bool, default: bool) -> (pressed: bool) =
+    frame.start(s, events, frame.instant(at))
+    pressed = button(s, st, named("ok"), ident.root(), (x: 10, y: 10, width: 40, height: 24),
+                     "OK", enabled, default)
+    frame.finish(s)
+end press_button
+
+test_a_button_by_keys_and_pointer: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [32]u8 = zeroed
+    mut done: [4]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    area: frame.rect = (x: 10, y: 10, width: 40, height: 24)
+    size := button_size(st, "OK")
+    test.check(each, size.width == 24 and size.height == 24, "a button is at least a pointer target")
+    test.check(each, not press_button(s, st, no_events, 0, true, false), "nothing presses an idle button")
+    test.check(each, drew(s, named("ok"), true, area, theme.token_chrome), "the host's button is chrome")
+    test.check(each, drew(s, named("ok"), false, area, theme.token_outline), "in a black frame")
+    test.check(each, drew(s, named("ok"), true, (x: 11, y: 11, width: 38, height: 1), theme.token_light), "lit from above")
+    test.check(each, wrote(s, named("ok"), "OK", theme.token_text), "with its name")
+    pen := first_run(s, named("ok"))
+    test.check(each, pen.area.x == 22 and pen.area.y == 17, "centred")
+    test.check(each, not press_button(s, st, tab, 1, true, false), "Tab only focuses it")
+    test.check(each, frame.focused(s) == named("ok"), "the button holds focus")
+    test.check(each, drew(s, named("ok"), false, theme.grow(area, 1), theme.token_focus), "its ring is drawn")
+    test.check(each, drew(s, named("ok"), false, theme.grow(area, 2), theme.token_focus), "two pixels thick")
+    view := frame.shown(s)
+    test.check(each, view.nodes[0].role == frame.role_button, "a button's node")
+    --  SR-114: an or of two constants is bound before it is passed.
+    both := frame.state_focusable | frame.state_focused
+    test.check(each, holds_state(view.nodes[0].states, both), "focusable and focused")
+    test.check(each, press_button(s, st, enter, 2, true, false), "Enter presses it")
+    test.check(each, press_button(s, st, space, 3, true, false), "and Space")
+    --  The pointer: a press and a release inside in one frame, then a
+    --  press held over a frame and released inside, and one released
+    --  outside, which presses nothing.
+    test.check(each, press_button(s, st, click, 4, true, false), "a click presses it")
+    test.check(each, not press_button(s, st, down, 5, true, false), "a press alone does not")
+    test.check(each, holds_state(first_states(s), frame.state_pressed), "but shows it pressed")
+    test.check(each, drew(s, named("ok"), true, (x: 11, y: 11, width: 38, height: 1), theme.token_shadow), "the bevel turned over")
+    test.check(each, press_button(s, st, up_in, 6, true, false), "released inside, it is pressed")
+    test.check(each, not holds_state(first_states(s), frame.state_pressed), "and no longer shown pressed")
+    _ = press_button(s, st, down, 7, true, false)
+    test.check(each, not press_button(s, st, up_out, 8, true, false), "released outside, it is not")
+    --  A click elsewhere's focus: the pointer's press asks for focus.
+    _ = press_button(s, st, other, 9, true, false)
+    test.check(each, frame.focused(s) == named("ok"), "a press outside asks nothing")
+    --  Disabled, it takes nothing and is drawn in the disabled token.
+    test.check(each, not press_button(s, st, click, 10, false, false), "a disabled button takes no click")
+    test.check(each, wrote(s, named("ok"), "OK", theme.token_disabled), "its name is greyed")
+    test.check(each, holds_state(first_states(s), frame.state_disabled), "its node says disabled")
+    test.check(each, frame.focused(s) == ident.absent(), "and focus left it")
+    --  The default action has its ring, and the focus ring goes round it.
+    _ = press_button(s, st, no_events, 11, true, true)
+    _ = press_button(s, st, tab, 12, true, true)
+    test.check(each, drew(s, named("ok"), false, theme.grow(area, 2), theme.token_outline), "the default ring a pixel out")
+    test.check(each, drew(s, named("ok"), false, theme.grow(area, 4), theme.token_outline), "three pixels thick")
+    test.check(each, drew(s, named("ok"), false, theme.grow(area, 5), theme.token_focus), "the focus ring outside it")
+    test.check(each, holds_state(first_states(s), frame.state_default), "the node says default")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+end test_a_button_by_keys_and_pointer
+
+test_a_checkbox_turns_over: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    st := panel_style(addr cell)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [32]u8 = zeroed
+    mut done: [4]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    size := checkbox_size(st, "Agree")
+    test.check(each, size.width == 4 + 8 + 1 + 30 and size.height == 12, "box, label space and text inside the frame")
+    area: frame.rect = (x: 2, y: 2, width: 43, height: 12)
+    mut checked := false
+    frame.start(s, no_events, frame.instant(0))
+    _ = checkbox(s, st, named("agree"), ident.root(), area, "Agree", true, checked)
+    frame.finish(s)
+    frame.start(s, tab, frame.instant(0))
+    first := checkbox(s, st, named("agree"), ident.root(), area, "Agree", true, checked)
+    frame.finish(s)
+    test.check(each, not first.changed and not first.now, "focus alone changes nothing")
+    test.check(each, drew(s, named("agree"), false, area, theme.token_outline), "the panel frames it")
+    test.check(each, drew(s, named("agree"), false, theme.grow(area, 2), theme.token_focus), "and rules it, focused")
+    test.check(each, drew(s, named("agree"), false, (x: 4, y: 5, width: 6, height: 6), theme.token_text), "an empty box")
+    test.check(each, wrote(s, named("agree"), "Agree", theme.token_text), "its name after the box")
+    frame.start(s, space, frame.instant(1))
+    turned := checkbox(s, st, named("agree"), ident.root(), area, "Agree", true, checked)
+    frame.finish(s)
+    test.check(each, turned.changed and turned.now, "Space checks it")
+    checked = turned.now
+    test.check(each, drew(s, named("agree"), true, (x: 6, y: 7, width: 2, height: 2), theme.token_text), "the box has its mark")
+    view := frame.shown(s)
+    test.check(each, view.nodes[0].role == frame.role_checkbox, "a check box's node")
+    both := frame.state_checked | frame.state_focused
+    test.check(each, holds_state(view.nodes[0].states, both), "checked and focused")
+    frame.start(s, enter, frame.instant(2))
+    again := checkbox(s, st, named("agree"), ident.root(), area, "Agree", true, checked)
+    frame.finish(s)
+    test.check(each, again.changed and not again.now, "Enter clears it")
+    --  Disabled with glyphs of 8 pixels, the panel draws the label in
+    --  its sparse pattern, which the disabled token carries; it is not
+    --  struck through.
+    frame.start(s, space, frame.instant(3))
+    off := checkbox(s, st, named("agree"), ident.root(), area, "Agree", false, false)
+    frame.finish(s)
+    test.check(each, not off.changed, "a disabled check box takes nothing")
+    test.check(each, wrote(s, named("agree"), "Agree", theme.token_disabled), "its label in the disabled token")
+    test.check(each, not drew(s, named("agree"), true, (x: 13, y: 8, width: 30, height: 1), theme.token_disabled), "not struck through")
+    test.check(each, frame.clean(s.report), "nothing was refused")
+end test_a_checkbox_turns_over
+
+--  One frame with the field `name` over `e` in a box 100 wide.
+type_into: (inout s: frame.session, st: style, escaping into s events: []frame.event, at: u64,
+            inout e: editor) -> (outcome: edited) =
+    frame.start(s, events, frame.instant(at))
+    outcome = field(s, st, named("name"), ident.root(), (x: 0, y: 0, width: 100, height: 24), "Name",
+                    true, e)
+    frame.finish(s)
+end type_into
+
+test_a_field_edits_its_value: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [8]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    ignored := type_into(s, st, typed, 0, e)
+    test.check(each, not ignored.changed and lenof value(e) == 0, "a field without focus takes no text")
+    _ = type_into(s, st, tab, 1, e)
+    test.check(each, frame.focused(s) == named("name"), "Tab focuses the field")
+    test.check(each, frame.composing(s) == false, "no composition is open")
+    test.check(each, s.requests.compose == named("name"), "the field asks the input method to compose into it")
+    test.check(each, same(s.requests.caret, (x: 3, y: 7, width: 1, height: 10)), "at its caret")
+    took := type_into(s, st, typed, 2, e)
+    test.check(each, took.changed, "text committed changes the value")
+    test.equal_bytes(each, value(e), "Hi")
+    test.check(each, wrote(s, named("name"), "Hi", theme.token_text), "and is drawn")
+    test.check(each, drew(s, named("name"), true, (x: 19, y: 7, width: 1, height: 10), theme.token_text), "the caret after it")
+    test.check(each, same(s.requests.caret, (x: 19, y: 7, width: 1, height: 10)), "which the input method is told")
+    test.equal_bytes(each, frame.value_of(frame.shown(s), 0), "Hi")
+    --  Keys edit in the order the events came, among the text.
+    _ = type_into(s, st, edits, 3, e)
+    test.equal_bytes(each, value(e), "OHi")
+    test.equal_u64(each, u64(e.caret), 1)
+    _ = type_into(s, st, tail, 4, e)
+    test.equal_bytes(each, value(e), "O")
+    --  A cluster of two bytes is stepped over and erased whole.
+    _ = type_into(s, st, accent, 5, e)
+    test.equal_u64(each, u64(e.caret), 1)
+    _ = type_into(s, st, erase_it, 6, e)
+    test.equal_bytes(each, value(e), "Ot")
+    --  Enter submits; text that does not fit is refused whole.
+    sent := type_into(s, st, enter, 7, e)
+    test.check(each, sent.submitted and not sent.changed, "Enter submits the field")
+    full := type_into(s, st, long, 8, e)
+    test.check(each, full.refused and not full.changed, "text past the storage is refused")
+    test.equal_bytes(each, value(e), "Ot")
+    test.equal_u64(each, u64(s.report.text_refused), 1)
+    test.check(each, not frame.clean(s.report), "and counted")
+    --  Space is text in a field, never an activation.
+    spaced := type_into(s, st, space, 9, e)
+    test.check(each, not spaced.submitted and not spaced.changed, "Space presses nothing in a field")
+    --  A pointer's press places the caret at the cluster boundary
+    --  before it.
+    _ = type_into(s, st, point, 10, e)
+    test.equal_u64(each, u64(e.caret), 1)
+end test_a_field_edits_its_value
+
+test_a_field_composes_with_the_input_method: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [6]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    _ = type_into(s, st, no_events, 0, e)
+    _ = type_into(s, st, tab, 0, e)
+    _ = type_into(s, st, typed_ab, 1, e)
+    --  A composition is shown at the caret, underlined, and is no part
+    --  of the value; the caret the input method is told is the
+    --  composition's.
+    shown := type_into(s, st, composing, 2, e)
+    test.check(each, not shown.changed, "a composition changes no value")
+    test.equal_bytes(each, value(e), "ab")
+    test.equal_bytes(each, composition(e), "kan")
+    test.check(each, frame.composing(s), "the session knows a composition is open")
+    test.check(each, wrote(s, named("name"), "kan", theme.token_text), "it is drawn")
+    test.check(each, drew(s, named("name"), true, (x: 19, y: 16, width: 24, height: 1), theme.token_text), "underlined after the value")
+    test.check(each, same(s.requests.caret, (x: 35, y: 7, width: 1, height: 10)), "the caret inside it")
+    test.equal_bytes(each, frame.value_of(frame.shown(s), 0), "ab")
+    --  Enter and Escape belong_preedit to the input method while it composes:
+    --  no action is taken, and the field submits nothing.
+    held := type_into(s, st, keys, 3, e)
+    test.check(each, not held.submitted, "Enter submits nothing during a composition")
+    test.equal_u64(each, u64(lenof frame.deeds(s)), 0)
+    --  A commit ends it and enters its text.
+    entered := type_into(s, st, commit_ka, 4, e)
+    test.check(each, entered.changed, "the commit changes the value")
+    test.equal_bytes(each, value(e), "ab\xE3\x81\x8B")
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    test.check(each, not frame.composing(s), "and closes the composition")
+    --  A composition with no text cancels: nothing enters the value.
+    cancelled := type_into(s, st, cancel, 5, e)
+    test.check(each, not cancelled.changed, "a cancel changes no value")
+    test.equal_bytes(each, value(e), "ab\xE3\x81\x8B")
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    test.check(each, not frame.composing(s), "and closes the composition")
+    --  After it, Enter submits again.
+    sent := type_into(s, st, enter, 6, e)
+    test.check(each, sent.submitted, "Enter submits once the composition is gone")
+    --  A composition too long_preedit for its storage is refused whole.
+    refused := type_into(s, st, long_preedit, 7, e)
+    test.check(each, refused.refused, "a composition past its storage is refused")
+    test.equal_u64(each, u64(s.report.text_refused), 1)
+    --  Focus leaving drops the composition; the next frame asks no
+    --  composition, so the platform's input method ends it.
+    _ = type_into(s, st, reopen, 8, e)
+    test.check(each, frame.composing(s), "a composition is open again")
+    frame.start(s, no_events, frame.instant(9))
+    frame.finish(s)
+    test.check(each, not frame.composing(s), "a frame without the field closes it")
+    _ = type_into(s, st, no_events, 10, e)
+    test.equal_u64(each, u64(lenof composition(e)), 0)
+    test.check(each, frame.focused(s) == ident.absent(), "focus was lost with the field")
+    test.check(each, s.requests.compose == ident.absent(), "and no composition is asked")
+end test_a_field_composes_with_the_input_method
+
+test_right_to_left_mirrors_a_widget: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.right_to_left)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [6]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    _ = type_into(s, st, no_events, 0, e)
+    _ = type_into(s, st, tab, 0, e)
+    _ = type_into(s, st, typed_ab_rtl, 1, e)
+    --  The text starts at the right, and the caret after it is at its
+    --  left.
+    pen := first_run(s, named("name"))
+    test.check(each, same(pen.area, (x: 81, y: 7, width: 16, height: 10)), "the run sits at the field's start, its right")
+    test.check(each, same(s.requests.caret, (x: 80, y: 7, width: 1, height: 10)), "the caret is mirrored")
+    --  A check box's box is at its right.
+    area: frame.rect = (x: 0, y: 0, width: 60, height: 24)
+    frame.start(s, no_events, frame.instant(2))
+    _ = checkbox(s, st, named("agree"), ident.root(), area, "Yes", true, false)
+    frame.finish(s)
+    test.check(each, drew(s, named("agree"), false, (x: 50, y: 7, width: 10, height: 10), theme.token_outline), "the box at the start, the right")
+end test_right_to_left_mirrors_a_widget

@@ -481,6 +481,11 @@ public letters: (s: session) -> (bytes: []mut u8 from s) =
     bytes = s.letters[0..<s.letters_used]
 end letters
 
+--- The events the frame was started with, the caller's, in order.
+public events: (s: session) -> (list: []event from s) =
+    list = s.events
+end events
+
 --- The widgets the frame declared, in order.  The frame arena's, as
 --- `commands` is.
 public widgets: (s: session) -> (list: []mut widget from s) =
