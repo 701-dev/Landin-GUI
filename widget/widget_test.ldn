@@ -164,6 +164,10 @@ press_in_b: [1]frame.event = [(kind: frame.pointer(x: 5, y: 40, pressed: true))]
 open_kan: [1]frame.event = [(kind: frame.preedit(text: "kan", caret: 2))]
 commit_k: [1]frame.event = [(kind: frame.commit(text: "k"))]
 
+open_then_cancel: [2]frame.event = [(kind: frame.preedit(text: "ka", caret: 2)),
+                                    (kind: frame.preedit(text: "", caret: 0))]
+empty_commit: [1]frame.event = [(kind: frame.commit(text: ""))]
+
 named: (key: []u8) -> (which: ident.id) =
     which = ident.child(ident.root(), key)
 end named
@@ -715,3 +719,78 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     test.check(each, wrote(s, named("name"), "Ok", theme.token_disabled), "the disabled field's text")
     test.check(each, drew(s, named("name"), true, (x: 2, y: 5, width: 8, height: 1), theme.token_disabled), "struck through its middle")
 end test_small_boxes_and_struck_text
+
+test_the_session_owns_the_composition: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [32]frame.command = zeroed
+    mut nodes_a: [2]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [2]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut one: [1]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut a_bytes: [8]u8 = zeroed
+    mut a_preedit: [8]u8 = zeroed
+    mut b_bytes: [8]u8 = zeroed
+    mut b_preedit: [8]u8 = zeroed
+    mut a := editing(a_bytes, a_preedit)
+    mut b := editing(b_bytes, b_preedit)
+    _ = two_fields(s, st, no_events, 0, a, b)
+    _ = two_fields(s, st, tab, 1, a, b)
+    --  An empty commit enters nothing and changes nothing.
+    nothing := two_fields(s, st, empty_commit, 2, a, b)
+    test.check(each, not nothing.first.changed, "an empty commit is no change")
+    --  A composition in the first field, a press in the second, and
+    --  straight back: the first field holds no composition, as the
+    --  session closed it, and Enter submits.
+    _ = two_fields(s, st, open_kan, 3, a, b)
+    _ = two_fields(s, st, press_in_b, 4, a, b)
+    test.check(each, not frame.composing(s), "the press closed the composition")
+    _ = two_fields(s, st, back_tab, 5, a, b)
+    test.check(each, frame.focused(s) == named("a"), "focus is back in the first field")
+    test.equal_u64(each, u64(lenof composition(a)), 0)
+    sent := two_fields(s, st, enter, 6, a, b)
+    test.check(each, sent.first.submitted, "and Enter submits it")
+    --  With one deed, a composition's cancel in the same frame is
+    --  refused: the session and the field both keep it open.
+    frame.navigation(s, desktop, one)
+    _ = two_fields(s, st, no_events, 7, a, b)
+    _ = two_fields(s, st, open_then_cancel, 8, a, b)
+    test.equal_u64(each, u64(s.report.actions_refused), 1)
+    test.check(each, frame.composing(s), "the refused cancel leaves the composition open")
+    test.equal_bytes(each, composition(a), "ka")
+    _ = two_fields(s, st, commit_k, 9, a, b)
+    test.check(each, not frame.composing(s) and lenof composition(a) == 0, "a commit closes both")
+end test_the_session_owns_the_composition
+
+test_a_press_does_not_outlive_its_absence: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    mut store: [4]frame.entry = zeroed
+    mut roster: [4]frame.widget = zeroed
+    mut drawn: [24]frame.command = zeroed
+    mut nodes_a: [4]frame.node = zeroed
+    mut text_a: [32]u8 = zeroed
+    mut nodes_b: [4]frame.node = zeroed
+    mut text_b: [32]u8 = zeroed
+    mut letters: [32]u8 = zeroed
+    mut done: [4]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 1)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    _ = press_button(s, st, down, 0, true, false)
+    test.check(each, holds_state(first_states(s), frame.state_pressed), "the press arms the button")
+    --  The button is out of the frame its release came in, and keeps
+    --  its record through `linger`; back, it is not pressed.
+    frame.start(s, up_out, frame.instant(1))
+    frame.finish(s)
+    test.check(each, not press_button(s, st, up_in, 2, true, false), "a release after its absence presses nothing")
+    test.check(each, not holds_state(first_states(s), frame.state_pressed), "and it is not shown pressed")
+end test_a_press_does_not_outlive_its_absence

@@ -195,13 +195,15 @@ steer: (inout s: session, events: []event) -> none =
             pointer(x, y, pressed): begin
             end
             commit(text): begin
-                deliver(s, s.focused, act_text, index)
-                s.composing = false
+                if address(s, index) then
+                    s.composing = false
+                end if
             end
             preedit(text, caret): begin
-                deliver(s, s.focused, act_text, index)
-                s.composing = lenof text > 0
-                s.composer = s.focused
+                if address(s, index) then
+                    s.composing = lenof text > 0
+                    s.composer = s.focused
+                end if
             end
         end match
     end for
@@ -308,6 +310,14 @@ arrive: (inout s: session, which: ident.id, entering: bool) -> none =
         end if
     end if
 end arrive
+
+--  Address the text event at `index` to the focused widget; false, and
+--  the event changes nothing, when no widget has focus or the delivery
+--  is refused.
+address: (inout s: session, index: usize) -> (addressed: bool) =
+    addressed = s.focused <> ident.absent() and s.deed_count < lenof s.deeds
+    deliver(s, s.focused, act_text, index)
+end address
 
 --  Append an action delivered to `which`; refused, and counted, when the
 --  list is full.

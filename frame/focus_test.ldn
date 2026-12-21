@@ -667,4 +667,17 @@ test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
     _ = compose(s, named("name"), (x: 0, y: 0, width: 1, height: 10))
     finish(s)
     test.check(each, not composing(s), "the composition is the widget's that held focus")
+    --  With nothing focused a text event is addressed to nothing and
+    --  opens no composition, so keys still act.
+    mut fresh_store: [4]entry = zeroed
+    mut fresh_roster: [4]widget = zeroed
+    mut fresh_done: [4]deed = zeroed
+    mut t := over(fresh_store, fresh_roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(t, typing, fresh_done)
+    fields(t, no_events, 0)
+    fields(t, opened, 1)
+    test.check(each, not composing(t), "a preedit with no focus opens nothing")
+    test.equal_u64(each, u64(lenof deeds(t)), 0)
+    fields(t, held_open, 2)
+    test.check(each, focused(t) == named("name"), "and Tab acts after it")
 end test_keys_wait_for_the_input_method

@@ -221,6 +221,7 @@ public session: type = struct
     letters_used: usize
     composing: bool
     composer: ident.id
+    composed_by: ident.id
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -248,7 +249,8 @@ public over: (store: []mut entry, widgets: []mut widget,
          deeds: [], next_keys: [], next_deeds: [], rebound: false, deed_count: 0, focused: ident.absent(), entered: false,
          modal: ident.absent(), modal_next: ident.absent(), letters: [],
          next_letters: [], relettered: false, letters_used: 0,
-         composing: false, composer: ident.absent())
+         composing: false, composer: ident.absent(),
+         composed_by: ident.absent())
 end over
 
 quiet: () -> (asked: requests) =
@@ -288,6 +290,7 @@ public start: (inout s: session, escaping into s events: []event,
     end if
     s.deed_count = 0
     s.modal_next = ident.absent()
+    s.composed_by = if s.composing then s.composer else ident.absent() end if
     steer(s, events)
     s.open = true
     s.widget_count = 0
@@ -571,6 +574,12 @@ public refuse_text: (inout s: session, times: u32) -> none =
     end if
 end refuse_text
 
+--- The widget whose composition was open when the frame started, or
+--- absent: a field that is not it holds no composition then.
+public composer: (s: session) -> (which: ident.id) =
+    which = s.composed_by
+end composer
+
 --- Whether an input method's composition is open: from a `preedit`
 --- event with text until a `commit`, a `preedit` without text, or the
 --- finish of a frame after which that widget, the one that held focus
@@ -642,7 +651,8 @@ public finish: (inout s: session) -> none =
         return
     end if
     settle(s)
-    if s.requests.compose <> s.composer or s.focused <> s.composer then
+    if s.composer == ident.absent() or s.requests.compose <> s.composer or
+      s.focused <> s.composer then
         s.composing = false
     end if
     for index in usize(0)..<s.widget_count do

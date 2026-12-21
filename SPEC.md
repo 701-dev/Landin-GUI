@@ -598,11 +598,14 @@ point (D-129). A press inside a button's or a check box's box arms it
 and asks for focus ([0210]); a release inside one that is armed
 activates it, and every release disarms it. Whether a widget is armed is
 kept in its record from frame to frame, so a press and its release may
-come in different frames; a widget whose record was refused ([0170]) is
-armed only within one frame's events. A disabled widget, or one input
+come in different frames, but only from the frame just before: a widget
+that was out of a frame may have missed its release and is not armed. A
+widget whose record was refused ([0170]) is armed only within one
+frame's events. A disabled widget, or one input
 may not reach ([0370]), takes no pointer input and is not armed. A press
 inside a text field asks for focus and places its caret ([0720]).
-Pinned by `test_a_button_by_keys_and_pointer` and
+Pinned by `test_a_button_by_keys_and_pointer`,
+`test_a_press_does_not_outlive_its_absence` and
 `test_the_form_on_a_host`.
 
 [0660] Under the `host` profile a button is a chrome fill, a bevel a
@@ -649,18 +652,23 @@ offset, replacing the last; a `preedit` with no text cancels the
 composition. Each text event is addressed to the widget that holds
 focus when the session takes it, in the order of the frame's events
 ([0310]), as the action `text` delivered to that widget at the event's
-position ([0340]); with no widget focused it is addressed to none. A
+position ([0340]). A text event with no widget focused, or whose
+delivery is refused, is addressed to none and changes nothing. A
 composition is open, and `frame.composing` true, from a `preedit` with
 text until a `commit`, a `preedit` with no text, or the finish of a
 frame after which the widget that held focus when the composition was
 taken holds focus no longer or made no composition request ([0210]).
+That widget, while its composition was open when a frame started, is
+the frame's `frame.composer`; no other field holds a composition in
+that frame.
 While it is
 open, key events take no action ([0310]): Enter, Escape and the rest
 belong to the input method, not to focus, a field's submission, a
 default button or a modal. Pinned by
 `test_keys_wait_for_the_input_method` in `frame/focus_test.ldn`,
-`test_a_field_composes_with_the_input_method` and
-`test_text_goes_where_focus_was`.
+`test_a_field_composes_with_the_input_method`,
+`test_text_goes_where_focus_was` and
+`test_the_session_owns_the_composition`.
 
 [0710] A text field has the role `text_field` and is a stop. Its value,
 its caret and its composition are in a `widget.editor` over storage the
@@ -672,7 +680,8 @@ it ([0340]) at the position of the event that gave it, so the text and
 the keys addressed to it while it held focus are taken even when a
 later event of the frame moved focus away: a `commit` addressed to it
 ends the composition and inserts its text at the caret, the caret after
-it; a `preedit` addressed to it replaces the composition; a single line
+it, a change when the text is not empty; a `preedit` addressed to it
+replaces the composition; a single line
 holds no line break, so in either a carriage return and a line feed
 together, either alone, U+2028 and U+2029 are each entered as one
 space; `next_item` and
@@ -686,11 +695,13 @@ takes no action. Text that does not fit, a `commit` past `text` or a
 `preedit` past `preedit`, is refused whole and changes nothing, each
 event so refused counted in the report (`text_refused`) and said by
 the field's `refused`. A field that has no focus when it has taken the
-frame's events drops its composition. The
+frame's events, or that is not the frame's composer ([0700]) when it
+takes them, drops its composition. The
 field's node has the field's value ([0250]), never its composition.
 Pinned by `test_a_field_edits_its_value`,
-`test_a_field_composes_with_the_input_method` and
-`test_text_goes_where_focus_was`.
+`test_a_field_composes_with_the_input_method`,
+`test_text_goes_where_focus_was` and
+`test_the_session_owns_the_composition`.
 
 [0720] A field draws the value before its caret, the composition and
 the rest of the value as runs in the `body` face, one after the other

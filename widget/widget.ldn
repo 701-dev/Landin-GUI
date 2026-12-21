@@ -209,7 +209,10 @@ operate: (inout s: frame.session, which: ident.id, area: frame.rect, enabled: bo
          -> (done: bool, armed: bool) =
     done = false
     held := frame.find(s, which)
-    armed = held.found and s.store[held.slot].data[0] & armed_flag <> 0
+    --  An arming is kept only from the frame just before: a widget out
+    --  of a frame may have missed its release.
+    armed = held.found and s.store[held.slot].data[0] & armed_flag <> 0 and
+            s.store[held.slot].placed + 1 == s.number
     live := enabled and frame.reachable(s, which)
     if not live then
         armed = false

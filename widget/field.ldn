@@ -83,6 +83,12 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
         e.caret = e.length
     end if
     live := enabled and frame.reachable(s, which)
+    --  The session says whose composition was open when the frame
+    --  started; a field that is not it holds none.
+    if frame.composer(s) <> which then
+        e.preedit_length = 0
+        e.preedit_caret = 0
+    end if
     face := measure.face_body
     lh := line_of(st, face)
     pad := 1 + st.sizes.inset
@@ -116,7 +122,7 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
                         e.preedit_length = 0
                         e.preedit_caret = 0
                         if insert(e, text) then
-                            outcome.changed = true
+                            outcome.changed = outcome.changed or flat_length(text) > 0
                         else
                             outcome.refused = true
                             refusals = refusals + 1

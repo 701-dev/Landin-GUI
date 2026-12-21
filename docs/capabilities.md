@@ -106,9 +106,9 @@ becomes a history.
   the tokens under the `panel` or the `host` profile and describes it
   with its role, name, states and box; the values are the
   application's (`SPEC.md` [0600] to [0640], [0660] to [0680]).
-- Each is reached and operated by keys alone, a desktop's or a panel's
-  three keys or encoder, and the button and the check box by the
-  pointer too, a click armed across frames ([0630] to [0650]). A
+- The button, the check box and the field are reached and operated by
+  keys alone, a desktop's or a panel's three keys or encoder, the label
+  taking no focus, and the button and the check box by the pointer too, a click armed across frames ([0630] to [0650]). A
   field's text comes as text events: on a panel, from a keypad; three
   keys alone cannot enter text yet.
 - The text field edits a single line in caller storage by grapheme
@@ -117,10 +117,11 @@ becomes a history.
   putting it in the value, commits and cancels it, tells the platform
   where its caret is, and refuses text that does not fit whole ([0700]
   to [0720]).
-- A form of the four runs in a 128 by 64 panel by its three keys and in
-  a desktop window by keys, pointer and an input method, through the
+- A form of the four runs headless in a 128 by 64 panel viewport by its
+  three keys and in a desktop viewport by keys, pointer and an input
+  method, through the
   focused field's disappearance and a store of one record ([0730]).
-  Shown by `refine test`, module `widget`, eight cases in
+  Shown by `refine test`, module `widget`, ten cases in
   `widget_test.ldn` and three in `form_test.ldn`.
 
 ## What does not exist yet
