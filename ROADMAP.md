@@ -373,7 +373,7 @@ three and five cases in `layout_test`, `measure_test`, `theme_test`.
 
 ### R3.40 — First widgets: label, button, checkbox and single-line text field
 
-Status: planned
+Status: active
 Depends on: R3.20, R3.30
 
 Specify in `SPEC.md` and implement the first four widgets, each with a
