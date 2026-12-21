@@ -48,7 +48,7 @@ exit evidence:
 ```text
 ### R2.10 — Title
 
-Status: planned
+Status: active
 Depends on: R1.20
 
 What the item does, in a paragraph or two.
