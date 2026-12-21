@@ -50,8 +50,29 @@ stub_line: (state: ptr u8, style: face) -> (measures: metrics) =
     measures = (ascent: high - 3, descent: 3, height: high)
 end stub_line
 
+--  A caret steps over a lead byte and its continuation bytes.
+stub_step: (state: ptr u8, text: []u8, at: usize, forward: bool) -> (next: usize) =
+    next = at
+    if forward then
+        if next < lenof text then
+            next = next + 1
+            while next < lenof text and not lead(text[next]) do
+                next = next + 1
+            end while
+        end if
+    else
+        while next > 0 do
+            next = next - 1
+            if lead(text[next]) then
+                return
+            end if
+        end while
+    end if
+end stub_step
+
 stub: (cell: ptr u8) -> (m: measurer from cell) =
-    m = (advance: stub_advance, fit: stub_fit, line: stub_line, state: cell)
+    m = (advance: stub_advance, fit: stub_fit, line: stub_line, step: stub_step,
+         state: cell)
 end stub
 
 test_the_caller_measures_text: (inout each: test.case) -> none =

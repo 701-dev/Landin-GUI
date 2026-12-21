@@ -28,11 +28,15 @@ end metrics
 --- bytes of `text` that end at a boundary the platform may cut at, a
 --- grapheme cluster's at least, and whose advance is at most `room`:
 --- zero when not even the first cluster fits.  `line` is the face's
---- metrics.
+--- metrics.  `step` is the boundary after the byte offset `at` of
+--- `text`, or before it when `forward` is false, at which the platform
+--- places a caret, a grapheme cluster's at least: `at` itself at the
+--- end, or at the start going back.
 public measurer: type = struct
     advance: (state: ptr u8, style: face, text: []u8) -> (width: i32)
     fit: (state: ptr u8, style: face, text: []u8, room: i32) -> (bytes: usize)
     line: (state: ptr u8, style: face) -> (measures: metrics)
+    step: (state: ptr u8, text: []u8, at: usize, forward: bool) -> (next: usize)
     state: ptr u8
 end measurer
 

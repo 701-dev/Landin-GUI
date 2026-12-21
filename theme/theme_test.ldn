@@ -44,6 +44,8 @@ paint: (inout c: canvas, s: frame.session) -> none =
         match item.kind
             frame.fill(area, colour): fill_rect(c, area, panel_ink(colour))
             frame.outline(area, colour): outline_rect(c, area, panel_ink(colour))
+            frame.text(area, clip, colour, face, at, length): begin
+            end
         end match
     end for
 end paint
@@ -262,6 +264,7 @@ test_rings_are_outset: (inout each: test.case) -> none =
                 want := expected[index]
                 test.check(each, area.x == want.x and area.y == want.y and area.width == want.width and area.height == want.height, "each outline is where the state table puts it")
             end
+            frame.text(area, clip, colour, face, at, length): test.failure(each, "no text is drawn")
         end match
     end for
     --  On one bit, a pixel of the surface parts the focus rule from
@@ -341,12 +344,16 @@ test_sizes_are_tokens: (inout each: test.case) -> none =
     larger := host_sizes(32)
     test.check(each, larger.spacing_group == 32 and larger.spacing_label == 8, "spacing follows the measured line")
     test.equal_i64(each, i64(larger.target_min), 24)
+    test.check(each, host.inset == 4 and host.caret == 1, "the inset and the caret follow the line")
+    test.check(each, least.inset == 2 and least.caret == 1, "an inset of at least 2 and a caret of at least 1")
+    test.equal_i64(each, i64(larger.caret), 2)
     panel := panel_sizes(8, 128)
     test.equal_i64(each, i64(panel.target_min), 0)
     test.equal_i64(each, i64(panel.focus_indicator), 1)
     test.equal_i64(each, i64(panel.default_ring), 1)
     test.equal_i64(each, i64(panel.reflow_width), 128)
     test.equal_i64(each, i64(panel.scrollbar_thumb_min), 0)
+    test.check(each, panel.inset == 1 and panel.caret == 1, "the panel's inset and caret are a pixel")
     test.check(each, panel.spacing_label < panel.spacing_group, "on the panel too")
     tiny := panel_sizes(2, 64)
     test.check(each, tiny.spacing_label < tiny.spacing_group, "even with the smallest cells")

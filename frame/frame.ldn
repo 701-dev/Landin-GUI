@@ -25,22 +25,37 @@ end rect
 --- A colour of the theme, by its number in the theme's table.
 public token: type = distinct u16
 
---- One drawing command, attributed to the widget that drew it.
+--- One drawing command, attributed to the widget that drew it: a
+--- filled or an outlined rectangle, or a run of text.  A run is set in
+--- the text style `face` with its pen at the top left of `area`, as wide
+--- as its advance and as high as its face's line, and only its part
+--- inside `clip` is shown.  Its bytes are `at` to `at + length` of the
+--- frame's lettering, which `letters` gives.
 public command: type = struct
     widget: ident.id
     kind: variant
         fill: (area: rect, colour: token) |
-        outline: (area: rect, colour: token)
+        outline: (area: rect, colour: token) |
+        text: (area: rect, clip: rect, colour: token, face: u16, at: usize,
+               length: usize)
     end kind
 end command
 
---- One input event, as the platform or a test gives it.  `turn` is a
---- rotary encoder's detents since the last event, positive clockwise.
+--- One input event, as the platform or a test gives it.  `key` is a
+--- key's press or release.  `pointer` is the primary button's press or
+--- release at a point.  `turn` is a rotary encoder's detents since the
+--- last event, positive clockwise.  `commit` is text the platform's
+--- input method or keyboard enters, which ends any composition, and
+--- `preedit` the input method's composition, replacing the last one,
+--- with its caret a byte offset into it: one with no text cancels the
+--- composition (SPEC.md, "The input method").
 public event: type = struct
     kind: variant
         key: (code: u32, pressed: bool) |
         pointer: (x: i32, y: i32, pressed: bool) |
-        turn: (steps: i8)
+        turn: (steps: i8) |
+        commit: (text: []u8) |
+        preedit: (text: []u8, caret: usize)
     end kind
 end event
 
@@ -114,7 +129,8 @@ end widget
 
 --- One node of an accessibility snapshot.  Its name is the bytes
 --- `name_at` to `name_at + name_length` of the snapshot's text;
---- `name_cut` says the name did not fit and was left out.
+--- `name_cut` says the name did not fit and was left out.  Its value,
+--- a text field's text, is kept the same way, empty when it has none.
 public node: type = struct
     which: ident.id
     parent: ident.id
@@ -124,6 +140,9 @@ public node: type = struct
     name_at: usize
     name_length: usize
     name_cut: bool
+    value_at: usize
+    value_length: usize
+    value_cut: bool
 end node
 
 --- An accessibility snapshot: the nodes of one frame, in the order they
@@ -163,6 +182,7 @@ public report: type = struct
     requests_refused: u32
     actions_refused: u32
     focus_refused: u32
+    text_refused: u32
     time_back: bool
     retired: u32
 end report
@@ -195,6 +215,11 @@ public session: type = struct
     entered: bool
     modal: ident.id
     modal_next: ident.id
+    letters: []mut u8
+    next_letters: []mut u8
+    relettered: bool
+    letters_used: usize
+    composing: bool
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -220,7 +245,9 @@ public over: (store: []mut entry, widgets: []mut widget,
          open: false, widget_count: 0, focusable_count: 0,
          command_count: 0, requests: quiet(), report: zeroed, keys: [],
          deeds: [], next_keys: [], next_deeds: [], rebound: false, deed_count: 0, focused: ident.absent(), entered: false,
-         modal: ident.absent(), modal_next: ident.absent())
+         modal: ident.absent(), modal_next: ident.absent(), letters: [],
+         next_letters: [], relettered: false, letters_used: 0,
+         composing: false)
 end over
 
 quiet: () -> (asked: requests) =
@@ -254,6 +281,10 @@ public start: (inout s: session, escaping into s events: []event,
         s.deeds = s.next_deeds
         s.rebound = false
     end if
+    if s.relettered then
+        s.letters = s.next_letters
+        s.relettered = false
+    end if
     s.deed_count = 0
     s.modal_next = ident.absent()
     steer(s, events)
@@ -261,6 +292,7 @@ public start: (inout s: session, escaping into s events: []event,
     s.widget_count = 0
     s.focusable_count = 0
     s.command_count = 0
+    s.letters_used = 0
     s.requests = quiet()
     s.building.count = 0
     s.building.text_used = 0
@@ -405,6 +437,50 @@ public commands: (s: session) -> (list: []mut command from s) =
     list = s.commands[0..<s.command_count]
 end commands
 
+--- Give the session the list its text commands' bytes are copied
+--- into, the third list of the frame arena.  It takes effect when the
+--- next frame starts, so the runs already written stay readable until
+--- then; until a frame starts after it is called, every run is
+--- refused.
+public lettering: (inout s: session, escaping into s text: []mut u8) -> none =
+    s.next_letters = text
+    s.relettered = true
+end lettering
+
+--- Append a text command for the widget `which`: the bytes of `run`,
+--- copied into the frame's lettering, set in `face` with its pen at
+--- the top left of `area` and shown inside `clip`.  Refused whole, and
+--- counted as a command refused, outside a frame, when the commands
+--- are full and when the run does not fit in what is left of the
+--- lettering; the commands before it stand.
+public write: (inout s: session, which: ident.id, area: rect, clip: rect,
+               colour: token, face: u16, run: []u8) -> (drawn: bool) =
+    drawn = false
+    if not s.open then
+        return
+    end if
+    at := s.letters_used
+    if s.command_count >= lenof s.commands or lenof run > lenof s.letters - at then
+        s.report.commands_refused = s.report.commands_refused + 1
+        return
+    end if
+    for index in usize(0)..<lenof run do
+        s.letters[at + index] = run[index]
+    end for
+    s.letters_used = at + lenof run
+    s.commands[s.command_count] = (widget: which,
+                                   kind: text(area: area, clip: clip, colour: colour,
+                                              face: face, at: at, length: lenof run))
+    s.command_count = s.command_count + 1
+    drawn = true
+end write
+
+--- The frame's lettering, which holds the bytes of its text commands.
+--- The frame arena's, as `commands` is.
+public letters: (s: session) -> (bytes: []mut u8 from s) =
+    bytes = s.letters[0..<s.letters_used]
+end letters
+
 --- The widgets the frame declared, in order.  The frame arena's, as
 --- `commands` is.
 public widgets: (s: session) -> (list: []mut widget from s) =
@@ -440,10 +516,56 @@ public describe: (inout s: session, which: ident.id, parent: ident.id,
     s.building.text_used = at + length
     s.building.nodes[s.building.count] = (which: which, parent: parent,
                                           role: kind, states: flags, area: area, name_at: at,
-                                          name_length: length, name_cut: cut)
+                                          name_length: length, name_cut: cut,
+                                          value_at: s.building.text_used,
+                                          value_length: 0, value_cut: false)
     s.building.count = s.building.count + 1
     described = true
 end describe
+
+--- Give the node last added to the snapshot being built its value,
+--- copied into the snapshot's text as its name is.  Refused, and false,
+--- outside a frame and before any node of the frame.  A value that does
+--- not fit in what is left of the text is left out whole: the node
+--- keeps an empty value, `value_cut` set, counted in `names_cut`.
+public value: (inout s: session, text: []u8) -> (valued: bool) =
+    valued = false
+    if not s.open or s.building.count == 0 then
+        return
+    end if
+    last := s.building.count - 1
+    at := s.building.text_used
+    mut length := lenof text
+    cut := length > lenof s.building.text - at
+    if cut then
+        length = 0
+        s.report.names_cut = s.report.names_cut + 1
+    end if
+    for index in usize(0)..<length do
+        s.building.text[at + index] = text[index]
+    end for
+    s.building.text_used = at + length
+    s.building.nodes[last].value_at = at
+    s.building.nodes[last].value_length = length
+    s.building.nodes[last].value_cut = cut
+    valued = not cut
+end value
+
+--- Count text a widget refused because the caller's storage for it was
+--- full (SPEC.md, "The input method").  Outside a frame it does nothing.
+public refuse_text: (inout s: session) -> none =
+    if s.open then
+        s.report.text_refused = s.report.text_refused + 1
+    end if
+end refuse_text
+
+--- Whether an input method's composition is open: from a `preedit`
+--- event with text until a `commit`, a `preedit` without text, or the
+--- finish of a frame that made no `compose` request.  While it is open,
+--- keys take no action (SPEC.md, "The input method").
+public composing: (s: session) -> (yes: bool) =
+    yes = s.composing
+end composing
 
 --- Ask to be woken at `at`; the earliest of a frame's requests stands.
 --- An instant at or before the frame's time asks for a frame at once.
@@ -506,6 +628,9 @@ public finish: (inout s: session) -> none =
         return
     end if
     settle(s)
+    if s.requests.compose == ident.absent() then
+        s.composing = false
+    end if
     for index in usize(0)..<s.widget_count do
         placed := s.widgets[index]
         held := locate(s, placed.which)
@@ -541,6 +666,12 @@ public name_of: (view: snapshot, index: usize) -> (name: []mut u8 from view) =
     name = view.text[item.name_at..<item.name_at + item.name_length]
 end name_of
 
+--- The value of a snapshot's node, by its position.
+public value_of: (view: snapshot, index: usize) -> (text: []mut u8 from view) =
+    item := view.nodes[index]
+    text = view.text[item.value_at..<item.value_at + item.value_length]
+end value_of
+
 --- Whether the frame refused nothing and its time did not go back.
 public clean: (seen: report) -> (yes: bool) =
     yes = seen.widgets_refused == 0 and seen.duplicates == 0 and
@@ -548,5 +679,5 @@ public clean: (seen: report) -> (yes: bool) =
           seen.commands_refused == 0 and seen.nodes_refused == 0 and
           seen.names_cut == 0 and seen.requests_refused == 0 and
           seen.actions_refused == 0 and seen.focus_refused == 0 and
-          not seen.time_back
+          seen.text_refused == 0 and not seen.time_back
 end clean

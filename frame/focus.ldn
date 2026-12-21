@@ -46,6 +46,21 @@ public act_leave: action = action(8)
 --- Activate what has focus; on a composite not entered, enter it.
 public act_activate: action = action(9)
 
+--- Press what has focus: a desktop's Space.  A button and a check box
+--- take it as `act_activate`; a text field, where Space is text, takes
+--- it as nothing.
+public act_press: action = action(10)
+
+--- Edit the focused text field: erase the grapheme cluster before or
+--- after the caret, a desktop's Backspace and Delete, and move the caret
+--- to the start or the end of the text, Home and End.  A text field
+--- moves its caret by a cluster on `act_next_item` and
+--- `act_previous_item`, a desktop's arrows.
+public act_erase_previous: action = action(11)
+public act_erase_next: action = action(12)
+public act_text_start: action = action(13)
+public act_text_end: action = action(14)
+
 --- A key bound to an action.  The action is taken on the edge `pressed`
 --- names: true for the key's press, false for its release.
 public binding: type = struct
@@ -54,10 +69,12 @@ public binding: type = struct
     act: action
 end binding
 
---- An action delivered to a widget, for the application to act on.
+--- An action delivered to a widget, for the application to act on,
+--- with the position in the frame's events of the event that gave it.
 public deed: type = struct
     which: ident.id
     act: action
+    event: usize
 end deed
 
 --- Bind the caller's keys to actions and give the list into which the
@@ -156,22 +173,28 @@ steer: (inout s: session, events: []event) -> none =
         match happened.kind
             key(code, pressed): begin
                 bound := binding_of(s, code, pressed)
-                if bound.found then
-                    navigate(s, bound.act)
+                if bound.found and not s.composing then
+                    navigate(s, bound.act, index)
                 end if
             end
             turn(steps): begin
                 mut left := i32(steps)
                 while left > 0 do
-                    navigate(s, act_next)
+                    navigate(s, act_next, index)
                     left = left - 1
                 end while
                 while left < 0 do
-                    navigate(s, act_previous)
+                    navigate(s, act_previous, index)
                     left = left + 1
                 end while
             end
             pointer(x, y, pressed): begin
+            end
+            commit(text): begin
+                s.composing = false
+            end
+            preedit(text, caret): begin
+                s.composing = lenof text > 0
             end
         end match
     end for
@@ -193,7 +216,7 @@ end binding_of
 
 --  Take one action over the frame arena, which holds the last frame's
 --  widgets when `start` calls this.
-navigate: (inout s: session, act: action) -> none =
+navigate: (inout s: session, act: action, origin: usize) -> none =
     focus := s.focused
     held := seat(s, focus)
     group := held.found and s.widgets[held.at].reach == reach_group
@@ -202,16 +225,16 @@ navigate: (inout s: session, act: action) -> none =
         move(s, focus, act == act_next_stop, true)
     elsif act == act_next or act == act_previous then
         if group and s.entered then
-            inside(s, focus, roving, act, act == act_next)
+            inside(s, focus, roving, act, act == act_next, origin)
         else
             move(s, focus, act == act_next, false)
         end if
     elsif act == act_next_item or act == act_previous_item then
         if group then
             s.entered = true
-            inside(s, focus, roving, act, act == act_next_item)
+            inside(s, focus, roving, act, act == act_next_item, origin)
         else
-            deliver(s, focus, act)
+            deliver(s, focus, act, origin)
         end if
     elsif act == act_enter then
         if group then
@@ -224,19 +247,21 @@ navigate: (inout s: session, act: action) -> none =
             target := active_child(s, focus)
             at := seat(s, target)
             if at.found and s.widgets[at.at].enabled then
-                deliver(s, target, act)
+                deliver(s, target, act, origin)
             end if
         else
-            deliver(s, focus, act)
+            deliver(s, focus, act, origin)
         end if
     elsif act == act_leave then
         if group and s.entered then
             s.entered = false
         elsif s.modal <> ident.absent() then
-            deliver(s, s.modal, act)
+            deliver(s, s.modal, act, origin)
         else
-            deliver(s, focus, act)
+            deliver(s, focus, act, origin)
         end if
+    else
+        deliver(s, focus, act, origin)
     end if
 end navigate
 
@@ -253,11 +278,11 @@ end move
 --  Move the active child of the composite `group`, or, when it keeps
 --  none, deliver the action to it.
 inside: (inout s: session, group: ident.id, roving: bool, act: action,
-         forward: bool) -> none =
+         forward: bool, origin: usize) -> none =
     if roving then
         set_active(s, group, step_item(s, group, active_child(s, group), forward))
     else
-        deliver(s, group, act)
+        deliver(s, group, act, origin)
     end if
 end inside
 
@@ -279,7 +304,7 @@ end arrive
 
 --  Append an action delivered to `which`; refused, and counted, when the
 --  list is full.
-deliver: (inout s: session, which: ident.id, act: action) -> none =
+deliver: (inout s: session, which: ident.id, act: action, origin: usize) -> none =
     if which == ident.absent() then
         return
     end if
@@ -287,7 +312,7 @@ deliver: (inout s: session, which: ident.id, act: action) -> none =
         s.report.actions_refused = s.report.actions_refused + 1
         return
     end if
-    s.deeds[s.deed_count] = (which: which, act: act)
+    s.deeds[s.deed_count] = (which: which, act: act, event: origin)
     s.deed_count = s.deed_count + 1
 end deliver
 

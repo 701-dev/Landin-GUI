@@ -151,7 +151,9 @@ end panel_ink
 --- else; `scrollbar_thumb_min` a scroll bar thumb's least length, zero
 --- where none is dragged; `reflow_width` the width down to which
 --- content reflows rather than scrolling sideways; and
---- `text_scale_max` the largest text scale, in percent.
+--- `text_scale_max` the largest text scale, in percent; `inset` the
+--- space between a control's frame and its content; and `caret` a text
+--- caret's width.
 public sizes: type = struct
     target_min: i32
     focus_indicator: i32
@@ -161,6 +163,8 @@ public sizes: type = struct
     scrollbar_thumb_min: i32
     reflow_width: i32
     text_scale_max: i32
+    inset: i32
+    caret: i32
 end sizes
 
 --- The `host` profile's sizes, for a body text line `line` pixels
@@ -168,22 +172,25 @@ end sizes
 --- 2.5.8), a ring of 2 (SC 2.4.13), System 7's default ring of 3, a
 --- group space of one line, at least 2, and a label space of a quarter line, at
 --- least one pixel, a thumb no shorter than a target, reflow at 320
---- (SC 1.4.10) and text to 200 % (SC 1.4.4).
+--- (SC 1.4.10), text to 200 % (SC 1.4.4), an inset of a quarter line,
+--- at least 2, and a caret of a sixteenth of a line, at least 1.
 public host_sizes: (line: i32) -> (given: sizes) =
     given = (target_min: 24, focus_indicator: 2, default_ring: 3,
              spacing_group: larger(line, 2), spacing_label: larger(line / 4, 1),
-             scrollbar_thumb_min: 24, reflow_width: 320, text_scale_max: 200)
+             scrollbar_thumb_min: 24, reflow_width: 320, text_scale_max: 200,
+             inset: larger(line / 4, 2), caret: larger(line / 16, 1))
 end host_sizes
 
 --- The `panel` profile's sizes, for glyphs in cells `cell` pixels high
 --- on a display `width` pixels wide: no pointer target and no dragged
 --- thumb, one pixel rings, a group space of half a cell and a label
---- space of one pixel, reflow at the panel's width and text at the
---- glyph set's one size.
+--- space of one pixel, reflow at the panel's width, text at the
+--- glyph set's one size, and an inset and a caret of one pixel.
 public panel_sizes: (cell: i32, width: i32) -> (given: sizes) =
     given = (target_min: 0, focus_indicator: 1, default_ring: 1,
              spacing_group: larger(cell / 2, 2), spacing_label: 1,
-             scrollbar_thumb_min: 0, reflow_width: width, text_scale_max: 100)
+             scrollbar_thumb_min: 0, reflow_width: width, text_scale_max: 100,
+             inset: 1, caret: 1)
 end panel_sizes
 
 --- The visual channels of the `panel` profile, a set of flags.
