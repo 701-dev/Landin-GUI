@@ -179,6 +179,9 @@ public session: type = struct
     report: report
     keys: []binding
     deeds: []mut deed
+    next_keys: []binding
+    next_deeds: []mut deed
+    rebound: bool
     deed_count: usize
     focused: ident.id
     entered: bool
@@ -208,7 +211,7 @@ public over: (store: []mut entry, widgets: []mut widget,
          events: [], linger: linger, number: 0, now: instant(0),
          open: false, widget_count: 0, focusable_count: 0,
          command_count: 0, requests: quiet(), report: zeroed, keys: [],
-         deeds: [], deed_count: 0, focused: ident.absent(), entered: false,
+         deeds: [], next_keys: [], next_deeds: [], rebound: false, deed_count: 0, focused: ident.absent(), entered: false,
          modal: ident.absent(), modal_next: ident.absent())
 end over
 
@@ -238,6 +241,11 @@ public start: (inout s: session, escaping into s events: []event,
     end if
     s.number = s.number + 1
     s.events = events
+    if s.rebound then
+        s.keys = s.next_keys
+        s.deeds = s.next_deeds
+        s.rebound = false
+    end if
     s.deed_count = 0
     s.modal_next = ident.absent()
     steer(s, events)

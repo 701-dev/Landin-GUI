@@ -415,3 +415,150 @@ test_focus_works_with_a_full_store: (inout each: test.case) -> none =
     finish(s)
     test.check(each, focused(s) == named("before"), "a lost widget with no record gives focus to the first stop")
 end test_focus_works_with_a_full_store
+
+--  The stops `x` and `y`, and the modals `a` and `b` as `which` says (1
+--  for `a`, 2 for `b`, declared in that order), each with one stop
+--  inside.  A focus request for `asked` is made when it is not absent.
+layers: (inout s: session, which: u8, asked: ident.id) -> none =
+    first := named("a")
+    second := named("b")
+    start(s, no_events, instant(0))
+    _ = appear(s, named("x"), ident.root(), true)
+    _ = appear(s, named("y"), ident.root(), true)
+    if which & 1 <> 0 then
+        _ = appear(s, first, ident.root(), false)
+        _ = modal(s, first)
+        _ = appear(s, ident.child(first, "inside"), first, true)
+    end if
+    if which & 2 <> 0 then
+        _ = appear(s, second, ident.root(), false)
+        _ = modal(s, second)
+        _ = appear(s, ident.child(second, "inside"), second, true)
+    end if
+    if asked <> ident.absent() then
+        _ = focus(s, asked)
+    end if
+    finish(s)
+end layers
+
+test_a_covered_modal_forgets_its_opener: (inout each: test.case) -> none =
+    mut store: [8]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 4)
+    layers(s, 0, named("x"))
+    layers(s, 1, ident.absent())
+    test.check(each, focused(s) == ident.child(named("a"), "inside"), "the first modal takes focus")
+    layers(s, 3, ident.absent())
+    test.check(each, focused(s) == ident.child(named("b"), "inside"), "the second, declared last, takes it")
+    --  Both close in one frame, and the application focuses `y`.
+    layers(s, 0, named("y"))
+    test.check(each, focused(s) == named("y"), "the request stands over the return")
+    layers(s, 1, ident.absent())
+    layers(s, 0, ident.absent())
+    test.check(each, focused(s) == named("y"), "the first modal, opened again, returns to what opened it this time")
+    test.check(each, clean(s.report), "nothing was refused")
+end test_a_covered_modal_forgets_its_opener
+
+test_a_stop_that_was_a_composite_has_no_active_child: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    list := named("list")
+    item := ident.child(list, "first")
+    start(s, no_events, instant(0))
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    _ = appear_as(s, item, list, reach_item, true)
+    _ = focus(s, list)
+    finish(s)
+    test.check(each, has_focus(s, item), "the composite's item has focus")
+    start(s, no_events, instant(0))
+    _ = appear(s, list, ident.root(), true)
+    finish(s)
+    test.check(each, focused(s) == list, "the widget keeps focus as a stop")
+    test.check(each, active_child(s, list) == ident.absent(), "with no active child")
+    test.check(each, not has_focus(s, item), "the item that is gone has no focus")
+end test_a_stop_that_was_a_composite_has_no_active_child
+
+test_tab_with_one_stop_changes_nothing: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [1]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    list := named("list")
+    start(s, no_events, instant(0))
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    _ = appear_as(s, ident.child(list, "first"), list, reach_item, true)
+    _ = focus(s, list)
+    finish(s)
+    test.check(each, focused(s) == list and not entered(s), "the composite holds focus, not entered")
+    start(s, tab, instant(0))
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    _ = appear_as(s, ident.child(list, "first"), list, reach_item, true)
+    finish(s)
+    test.check(each, focused(s) == list, "Tab has nowhere else to go")
+    test.check(each, not entered(s), "and does not enter it")
+end test_tab_with_one_stop_changes_nothing
+
+others: [1]binding = [(code: escape_key, pressed: true, act: act_leave)]
+
+test_rebinding_keeps_the_deeds_until_the_next_frame: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [2]deed = zeroed
+    mut fresh: [2]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    form(s, no_events, true)
+    form(s, tab, true)
+    form(s, enter, true)
+    test.equal_u64(each, u64(acted(s, named("name"), act_activate)), 1)
+    navigation(s, others, fresh)
+    test.equal_u64(each, u64(acted(s, named("name"), act_activate)), 1)
+    form(s, enter, true)
+    test.equal_u64(each, u64(lenof deeds(s)), 0)
+    form(s, escape, true)
+    test.equal_u64(each, u64(acted(s, named("name"), act_leave)), 1)
+    test.check(each, fresh[0].which == named("name"), "the new list holds the deed")
+end test_rebinding_keeps_the_deeds_until_the_next_frame
+
+test_an_item_needs_a_composite: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    holder := named("holder")
+    item := ident.child(holder, "item")
+    start(s, no_events, instant(0))
+    _ = appear(s, holder, ident.root(), true)
+    _ = appear_as(s, item, holder, reach_item, true)
+    _ = focus(s, item)
+    finish(s)
+    test.equal_u64(each, u64(s.report.focus_refused), 1)
+    test.check(each, focused(s) == ident.absent(), "nothing takes focus")
+    test.check(each, active_child(s, holder) == ident.absent(), "and the stop keeps no active child")
+end test_an_item_needs_a_composite

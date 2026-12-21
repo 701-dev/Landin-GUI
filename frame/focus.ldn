@@ -61,13 +61,15 @@ public deed: type = struct
 end deed
 
 --- Bind the caller's keys to actions and give the list into which the
---- actions focus does not consume are delivered.  Until it is called
---- no key is bound, and every delivery is refused.
+--- actions focus does not consume are delivered.  They take effect when
+--- the next frame starts, so the deeds already delivered stay readable
+--- until then.  Until a frame starts after it is called no key is
+--- bound, and every delivery is refused.
 public navigation: (inout s: session, escaping into s keys: []binding,
                     escaping into s deeds: []mut deed) -> none =
-    s.keys = keys
-    s.deeds = deeds
-    s.deed_count = 0
+    s.next_keys = keys
+    s.next_deeds = deeds
+    s.rebound = true
 end navigation
 
 --- Declare `which` a modal for this frame: from the next frame on,
@@ -197,12 +199,12 @@ navigate: (inout s: session, act: action) -> none =
     group := held.found and s.widgets[held.at].reach == reach_group
     roving := group and keeps_items(s, focus)
     if act == act_next_stop or act == act_previous_stop then
-        arrive(s, step_stop(s, focus, act == act_next_stop), true)
+        move(s, focus, act == act_next_stop, true)
     elsif act == act_next or act == act_previous then
         if group and s.entered then
             inside(s, focus, roving, act, act == act_next)
         else
-            arrive(s, step_stop(s, focus, act == act_next), false)
+            move(s, focus, act == act_next, false)
         end if
     elsif act == act_next_item or act == act_previous_item then
         if group then
@@ -237,6 +239,16 @@ navigate: (inout s: session, act: action) -> none =
         end if
     end if
 end navigate
+
+--  Move focus to the next or previous stop, entering a composite reached
+--  when `entering` says so; nothing changes when no other widget can
+--  hold focus.
+move: (inout s: session, focus: ident.id, forward: bool, entering: bool) -> none =
+    next := step_stop(s, focus, forward)
+    if next <> focus then
+        arrive(s, next, entering)
+    end if
+end move
 
 --  Move the active child of the composite `group`, or, when it keeps
 --  none, deliver the action to it.
@@ -356,6 +368,12 @@ step_stop: (s: session, origin_id: ident.id, forward: bool) -> (next: ident.id) 
     end for
 end step_stop
 
+--  Whether `which` is declared in the arena as a composite.
+is_group: (s: session, which: ident.id) -> (yes: bool) =
+    held := seat(s, which)
+    yes = held.found and s.widgets[held.at].reach == reach_group
+end is_group
+
 --  Whether the arena's widget at `at` is an item of `group`.
 item_of: (s: session, at: usize, group: ident.id) -> (yes: bool) =
     yes = s.widgets[at].reach == reach_item and s.widgets[at].parent == group
@@ -443,6 +461,19 @@ settle: (inout s: session) -> none =
             end if
         end if
     end if
+    --  A modal not declared by this frame, covered or closed, gives
+    --  back nothing later: what it held is stale.
+    for each in s.store do
+        if each.which <> ident.absent() and each.gated <> s.number then
+            each.back = ident.absent()
+        end if
+    end for
+    --  A widget declared as other than a composite keeps no active child.
+    for index in usize(0)..<s.widget_count do
+        if s.widgets[index].reach <> reach_group then
+            set_active(s, s.widgets[index].which, ident.absent())
+        end if
+    end for
     if scope <> ident.absent() and scope <> former then
         held := locate(s, scope)
         if held.kept and s.store[held.slot].back == ident.absent() then
@@ -461,6 +492,7 @@ settle: (inout s: session) -> none =
             entering = false
             honoured = true
         elsif at.found and s.widgets[at.at].reach == reach_item and
+          is_group(s, s.widgets[at.at].parent) and
           can_hold(s, s.widgets[at.at].parent) then
             wanted = s.widgets[at.at].parent
             set_active(s, wanted, asked)

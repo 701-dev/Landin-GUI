@@ -210,16 +210,20 @@ moved or was settled, or absent; and each composite's record holds its active
 child, which `frame.active_child` gives, one of its items or absent.
 Keys act on the focused widget, or, when it is a composite with an
 active child, on that child, and `frame.has_focus` is true of either. A
-composite whose record was refused ([0170]) keeps no active child.
-Pinned by `test_tab_moves_through_the_stops`,
-`test_a_composite_is_one_stop_with_roving_focus` and
-`test_focus_works_with_a_full_store` in `frame/focus_test.ldn`.
+composite whose record was refused ([0170]) keeps no active child, and a
+widget a frame declares as other than a composite keeps none from the
+finish of that frame. Pinned by `test_tab_moves_through_the_stops`,
+`test_a_composite_is_one_stop_with_roving_focus`,
+`test_focus_works_with_a_full_store` and
+`test_a_stop_that_was_a_composite_has_no_active_child` in
+`frame/focus_test.ldn`.
 
 [0310] Keys reach focus as abstract actions (D-107).
 `frame.navigation(keys, deeds)` gives the session the caller's bindings,
 each a key code, an edge (the press or the release) and an action, and
-the list into which actions are delivered; until it is called no key is
-bound. A key event whose code and edge match a binding takes the action
+the list into which actions are delivered. They take effect when the
+next frame starts, so the deeds already delivered stay readable until
+then; until a frame starts after the first call no key is bound. A key event whose code and edge match a binding takes the action
 of the first binding that matches; a pointer event takes none; an
 encoder's `turn` of n steps takes n `next` when n is positive and n
 `previous` when it is negative. A long press is the platform's to
@@ -227,7 +231,8 @@ recognise, as a key of its own. The actions are taken in the order of
 the events when the frame starts, over the widgets the last frame
 declared and before the arena is reset (D-106), so that the widgets of
 the new frame are declared with focus already moved. Pinned by
-`test_a_panel_encoder_reaches_everything`.
+`test_a_panel_encoder_reaches_everything` and
+`test_rebinding_keeps_the_deeds_until_the_next_frame`.
 
 [0320] With F the focused widget and the widgets those of the last
 frame, in the order they were declared:
@@ -256,8 +261,9 @@ frame, in the order they were declared:
   modal is.
 
 Pinned by `test_tab_moves_through_the_stops`,
-`test_a_composite_is_one_stop_with_roving_focus` and
-`test_a_panel_encoder_reaches_everything`.
+`test_a_composite_is_one_stop_with_roving_focus`,
+`test_a_panel_encoder_reaches_everything` and
+`test_tab_with_one_stop_changes_nothing`.
 
 [0330] A composite that takes focus keeps its active child when that is
 still one of its items, and else its first item becomes active, or none
@@ -286,7 +292,8 @@ that would hold focus cannot, repair ([0360]); and last each composite
 of the frame has its active child repaired ([0360]) and the focused one
 takes an active child as [0330] says. Pinned by
 `test_focus_is_repaired_when_its_widget_is_disabled`,
-`test_the_active_child_is_repaired` and `test_a_modal_gates_input`.
+`test_the_active_child_is_repaired`, `test_an_item_needs_a_composite`
+and `test_a_modal_gates_input`.
 
 [0360] Repair (D-108). When the widget that would hold focus is not
 declared in the frame, is declared disabled or is outside the modal in
@@ -316,8 +323,11 @@ modal's record holds nothing to give focus back to, the record takes
 the widget that holds focus, or the modal itself when none does, which
 stands for nothing. When the modal in effect is not declared a modal by
 the frame that finishes, focus goes back to what its record holds, or
-to nothing when it holds itself, and the record holds nothing again.
-Focus is then repaired as [0360] says, so that it moves into a modal
+to nothing when it holds itself. The record of every modal the
+finishing frame did not declare, whether it was the one in effect or one
+covered by it, then holds nothing, so that a modal declared again keeps
+the focus it finds then; a covered modal still declared keeps what it
+holds. Focus is then repaired as [0360] says, so that it moves into a modal
 that opens; with a modal in effect and nothing focused, the first
 widget within it that can hold focus takes it. Pinned by
-`test_a_modal_gates_input`.
+`test_a_modal_gates_input` and `test_a_covered_modal_forgets_its_opener`.

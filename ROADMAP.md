@@ -340,7 +340,7 @@ storage; repair to the last frame's next sibling, else previous, else an
 ancestor, else the first stop, for focus and for active children; and
 a modal that confines focus, gates `reachable` and gives focus back.
 `SPEC.md` [0300] to [0370]; D-106 to D-109; D-11 pinned for the core.
-`frame/focus_test.ldn`, eight cases.
+`frame/focus_test.ldn`, thirteen cases.
 
 ### R3.30 — Layout, text-measure boundary and theme tokens
 

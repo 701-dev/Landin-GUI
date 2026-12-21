@@ -59,7 +59,7 @@ becomes a history.
   [0360]).
 - A modal confines focus and says which widgets input may reach, and
   gives focus back to what opened it when it closes ([0370]).
-- Shown by `refine test`, module `frame`, eight cases in
+- Shown by `refine test`, module `frame`, thirteen cases in
   `focus_test.ldn`, with no window and no loop.
 
 ## What does not exist yet
