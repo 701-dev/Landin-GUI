@@ -17,7 +17,7 @@ import dev701/gui/theme
 
 --  Where a cluster starts: a UTF-8 lead byte, except a combining
 --  mark's (U+0300 to U+037F, lead bytes 0xCC and 0xCD), which joins the
---  cluster before it.
+--  cluster before it unless that is a tab.
 lead: (byte: u8) -> (yes: bool) =
     yes = byte & 0xc0 <> 0x80 and byte <> 0xcc and byte <> 0xcd
 end lead
@@ -54,19 +54,26 @@ stub_line: (state: ptr u8, style: measure.face) -> (measures: measure.metrics) =
     measures = (ascent: high - 2, descent: 2, height: high)
 end stub_line
 
+--  Whether a cluster starts at `at`: at a lead byte, or at a combining
+--  mark after a tab, which takes no mark.
+starts: (text: []u8, at: usize) -> (yes: bool) =
+    byte := text[at]
+    yes = lead(byte) or (at > 0 and text[at - 1] == 0x09 and byte & 0xc0 <> 0x80)
+end starts
+
 stub_step: (state: ptr u8, text: []u8, at: usize, forward: bool) -> (next: usize) =
     next = at
     if forward then
         if next < lenof text then
             next = next + 1
-            while next < lenof text and not lead(text[next]) do
+            while next < lenof text and not starts(text, next) do
                 next = next + 1
             end while
         end if
     else
         while next > 0 do
             next = next - 1
-            if lead(text[next]) then
+            if starts(text, next) then
                 return
             end if
         end while
@@ -191,6 +198,15 @@ home_then_e: [2]frame.event = [(kind: frame.key(code: home_key, pressed: true)),
                                (kind: frame.commit(text: "e"))]
 backspace_once: [1]frame.event = [(kind: frame.key(code: backspace_key, pressed: true))]
 flat_press: [1]frame.event = [(kind: frame.pointer(x: 5, y: 20, pressed: true))]
+
+e_tab_accent: [1]frame.event = [(kind: frame.commit(text: "e\t\xCC\x81"))]
+home_right_delete: [3]frame.event = [(kind: frame.key(code: home_key, pressed: true)),
+                                     (kind: frame.key(code: right_key, pressed: true)),
+                                     (kind: frame.key(code: delete_key, pressed: true))]
+end_left_two_backspaces: [4]frame.event = [(kind: frame.key(code: end_key, pressed: true)),
+                                           (kind: frame.key(code: left_key, pressed: true)),
+                                           (kind: frame.key(code: backspace_key, pressed: true)),
+                                           (kind: frame.key(code: backspace_key, pressed: true))]
 
 named: (key: []u8) -> (which: ident.id) =
     which = ident.child(ident.root(), key)
@@ -947,4 +963,19 @@ test_the_caret_stays_on_a_boundary: (inout each: test.case) -> none =
     e.caret = 2
     _ = type_into(s, st, no_events, 5, e)
     test.equal_u64(each, u64(e.caret), 3)
+    --  An erase that joins an e and an accent apart from it: Delete of
+    --  the tab between them, and Backspace of it, each leave the caret
+    --  at the joined cluster's end, so a second Backspace erases it
+    --  whole.
+    e.length = 0
+    e.caret = 0
+    _ = type_into(s, st, e_tab_accent, 6, e)
+    _ = type_into(s, st, home_right_delete, 7, e)
+    test.equal_bytes(each, value(e), "e\xCC\x81")
+    test.equal_u64(each, u64(e.caret), 3)
+    e.length = 0
+    e.caret = 0
+    _ = type_into(s, st, e_tab_accent, 8, e)
+    _ = type_into(s, st, end_left_two_backspaces, 9, e)
+    test.equal_u64(each, u64(e.length), 0)
 end test_the_caret_stays_on_a_boundary

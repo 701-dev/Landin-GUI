@@ -425,14 +425,24 @@ locate: (s: session, which: ident.id) -> (slot: usize, kept: bool) =
     end for
 end locate
 
---- Append a drawing command.  Refused, and false, outside a frame and
---- when the list is full.
+--- Append a drawing command, a filled or an outlined rectangle.
+--- Refused, and false, outside a frame; refused and counted when the
+--- list is full and for a run of text, which only `write` adds, with
+--- its bytes.
 public draw: (inout s: session, item: command) -> (drawn: bool) =
     drawn = false
     if not s.open then
         return
     end if
-    if s.command_count >= lenof s.commands then
+    mut lettered := false
+    match item.kind
+        fill(area, colour): begin
+        end
+        outline(area, colour): begin
+        end
+        text(area, clip, colour, face, at, length): lettered = true
+    end match
+    if lettered or s.command_count >= lenof s.commands then
         s.report.commands_refused = s.report.commands_refused + 1
         return
     end if
@@ -459,10 +469,11 @@ end lettering
 
 --- Append a text command for the widget `which`: the bytes of `run`,
 --- copied into the frame's lettering, set in `face` with its pen at
---- the top left of `area` and shown inside `clip`.  Refused whole, and
---- counted as a command refused, outside a frame, when the commands
---- are full and when the run does not fit in what is left of the
---- lettering; the commands before it stand.
+--- the top left of `area` and shown inside `clip`.  Refused, and
+--- false, outside a frame; refused whole and counted as a command
+--- refused before lettering takes effect, when the commands are full
+--- and when the run does not fit in what is left of the lettering; the
+--- commands before it stand.
 public write: (inout s: session, which: ident.id, area: rect, clip: rect,
                colour: token, face: u16, run: []u8) -> (drawn: bool) =
     drawn = false

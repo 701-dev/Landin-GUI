@@ -258,6 +258,8 @@ act: (st: style, what: frame.action, inout e: editor, inout outcome: edited) -> 
             outcome.changed = true
         end if
     end if
+    --  An erase can join the clusters on either side of it.
+    snap(st, e)
 end act
 
 --  Insert `text` at the caret, its line breaks flattened, and move the

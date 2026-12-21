@@ -100,9 +100,10 @@ widget that is not focusable has the position `frame.no_order`. Pinned by
 
 [0140] A drawing command, added by `frame.draw`, names the widget that
 drew it and is a filled or an outlined rectangle in a theme colour given
-by its number, or a run of text ([0240]). A command that does not fit in
-the list is refused and counted (`commands_refused`), and the commands
-before it stand. Pinned by `test_full_lists_refuse`.
+by its number, or a run of text, which only `frame.write` adds
+([0240]); `draw` refuses and counts a run of text. A command that does
+not fit in the list is refused and counted (`commands_refused`), and
+the commands before it stand. Pinned by `test_full_lists_refuse`.
 
 [0240] A run of text, added by `frame.write`, is a command that names
 the widget, the box of its pen (its top left the pen's start, as wide as
