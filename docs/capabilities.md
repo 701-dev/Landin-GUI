@@ -39,10 +39,31 @@ becomes a history.
 - An accessibility snapshot of roles, states, rectangles and names is
   shown from one frame's finish to the next's, apart from the frame's
   storage ([0220], [0230]).
-- Shown by `refine test`, module `frame`, fifteen cases.
+- Shown by `refine test`, module `frame`, fifteen cases in
+  `frame_test.ldn`.
+
+## Focus
+
+- A widget is declared as a stop, a composite with items, an item or
+  none, enabled or not; one widget holds focus, and each composite
+  keeps its active child, so it is one stop that comes back to the item
+  that was active (`SPEC.md` [0300], [0330]).
+- The caller binds its keys to abstract actions on their press or
+  release, and a rotary encoder's turn is an event: a desktop's Tab and
+  arrows and a panel's three to five keys or encoder reach every stop
+  and item, and activations, moves a widget takes as values and Escape
+  are delivered as deeds into caller storage ([0310] to [0340]).
+- Focus is repaired when its widget disappears or is disabled, to the
+  next sibling of the last frame, else the previous, else an ancestor,
+  else the first stop, and a composite's active child likewise ([0350],
+  [0360]).
+- A modal confines focus and says which widgets input may reach, and
+  gives focus back to what opened it when it closes ([0370]).
+- Shown by `refine test`, module `frame`, eight cases in
+  `focus_test.ldn`, with no window and no loop.
 
 ## What does not exist yet
 
-No window, no layout, no text, no focus movement, no theme and no
-widget: the frame's lists exist, but nothing yet draws into them or
-describes itself in them. [The roadmap](../ROADMAP.md) holds that work.
+No window, no layout, no text, no theme and no widget: the frame's lists
+and focus exist, but nothing yet draws into them or describes itself in
+them. [The roadmap](../ROADMAP.md) holds that work.

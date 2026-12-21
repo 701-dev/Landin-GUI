@@ -26,3 +26,7 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-97](decisions/D-97.md) | The accessibility snapshot is built in a second buffer and shown when the frame finishes | yes |
 | [D-98](decisions/D-98.md) | A record of the store is retired after a number of absent frames the caller chooses | yes |
 | [D-99](decisions/D-99.md) | A frame's time never goes back, the earliest wake stands, and the first request of a kind stands | yes |
+| [D-106](decisions/D-106.md) | Focus is held in two tiers, and keys move it over the last frame's widgets when a frame starts | yes |
+| [D-107](decisions/D-107.md) | Keys reach focus as abstract actions the caller binds, and what focus does not use is delivered | yes |
+| [D-108](decisions/D-108.md) | Lost focus goes to the next sibling of the last frame, else the previous, else an ancestor, else the first stop | yes |
+| [D-109](decisions/D-109.md) | The last modal a frame declares gates focus and input, and holds what to give focus back to | yes |

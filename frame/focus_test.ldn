@@ -1,0 +1,417 @@
+--  refine test runs each test_ routine of this file.  Each drives a
+--  session from the test, with no loop and no window (D-13): the keys
+--  and the encoder are events the test makes, and what focus does is
+--  read back from the session (SPEC.md, "Focus").
+import core/test
+import dev701/gui/ident
+
+--  A desktop's keys: Tab, Shift-Tab, the arrows, Enter on its release
+--  and Escape.
+tab_key: u32 = 9
+back_tab_key: u32 = 10
+down_key: u32 = 40
+up_key: u32 = 38
+enter_key: u32 = 13
+escape_key: u32 = 27
+
+desktop: [6]binding = [(code: tab_key, pressed: true, act: act_next_stop),
+                       (code: back_tab_key, pressed: true, act: act_previous_stop),
+                       (code: down_key, pressed: true, act: act_next_item),
+                       (code: up_key, pressed: true, act: act_previous_item),
+                       (code: enter_key, pressed: false, act: act_activate),
+                       (code: escape_key, pressed: true, act: act_leave)]
+
+--  A panel's encoder: its press, taken on release, and its long press,
+--  which the platform reports as a key of its own.
+press_key: u32 = 1
+long_press_key: u32 = 2
+
+panel: [2]binding = [(code: press_key, pressed: false, act: act_activate),
+                     (code: long_press_key, pressed: true, act: act_leave)]
+
+tab: [1]event = [(kind: key(code: tab_key, pressed: true))]
+back_tab: [1]event = [(kind: key(code: back_tab_key, pressed: true))]
+down: [1]event = [(kind: key(code: down_key, pressed: true))]
+up: [1]event = [(kind: key(code: up_key, pressed: true))]
+enter: [2]event = [(kind: key(code: enter_key, pressed: true)),
+                   (kind: key(code: enter_key, pressed: false))]
+escape: [1]event = [(kind: key(code: escape_key, pressed: true))]
+press: [2]event = [(kind: key(code: press_key, pressed: true)),
+                   (kind: key(code: press_key, pressed: false))]
+long_press: [1]event = [(kind: key(code: long_press_key, pressed: true))]
+turn_one: [1]event = [(kind: turn(steps: 1))]
+turn_two: [1]event = [(kind: turn(steps: 2))]
+turn_back: [1]event = [(kind: turn(steps: -1))]
+three_presses: [3]event = [(kind: key(code: press_key, pressed: false)),
+                           (kind: key(code: press_key, pressed: false)),
+                           (kind: key(code: press_key, pressed: false))]
+
+--  A form: the stops `name`, `mail` (enabled or not) and `ok`, and a
+--  label that takes no focus.
+form: (inout s: session, escaping into s events: []event, mail_enabled: bool) -> none =
+    start(s, events, instant(0))
+    _ = appear(s, named("label"), ident.root(), false)
+    _ = appear(s, named("name"), ident.root(), true)
+    _ = appear_as(s, named("mail"), ident.root(), reach_stop, mail_enabled)
+    _ = appear(s, named("ok"), ident.root(), true)
+    finish(s)
+end form
+
+test_tab_moves_through_the_stops: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [2]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    form(s, no_events, false)
+    test.check(each, focused(s) == ident.absent(), "nothing has focus before a key")
+    form(s, tab, false)
+    test.check(each, focused(s) == named("name"), "Tab focuses the first stop")
+    form(s, tab, false)
+    test.check(each, focused(s) == named("ok"), "a disabled stop is skipped")
+    form(s, tab, false)
+    test.check(each, focused(s) == named("name"), "Tab wraps to the first stop")
+    form(s, back_tab, false)
+    test.check(each, focused(s) == named("ok"), "Shift-Tab wraps to the last")
+    form(s, back_tab, true)
+    test.check(each, focused(s) == named("name"), "the field was disabled when the key came")
+    form(s, tab, true)
+    test.check(each, focused(s) == named("mail"), "an enabled field is a stop")
+    test.check(each, has_focus(s, named("mail")), "keys act on it")
+    test.check(each, not has_focus(s, named("name")), "and on nothing else")
+    form(s, enter, true)
+    test.equal_u64(each, u64(acted(s, named("mail"), act_activate)), 1)
+    test.equal_u64(each, u64(lenof deeds(s)), 1)
+    test.check(each, clean(s.report), "nothing was refused")
+end test_tab_moves_through_the_stops
+
+--  A tool row, the stop `before`, a list `list` with the items `first`,
+--  `second` (enabled or not) and `third`, and the stop `after`.  Only
+--  the items `shown` names are declared, by bits: 1 the first, 2 the
+--  second, 4 the third.
+listing: (inout s: session, escaping into s events: []event, shown: u8, second_enabled: bool) -> none =
+    list := named("list")
+    start(s, events, instant(0))
+    _ = appear(s, named("before"), ident.root(), true)
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    if shown & 1 <> 0 then
+        _ = appear_as(s, ident.child(list, "first"), list, reach_item, true)
+    end if
+    if shown & 2 <> 0 then
+        _ = appear_as(s, ident.child(list, "second"), list, reach_item, second_enabled)
+    end if
+    if shown & 4 <> 0 then
+        _ = appear_as(s, ident.child(list, "third"), list, reach_item, true)
+    end if
+    _ = appear(s, named("after"), ident.root(), true)
+    finish(s)
+end listing
+
+test_a_composite_is_one_stop_with_roving_focus: (inout each: test.case) -> none =
+    mut store: [8]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [4]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    list := named("list")
+    first := ident.child(list, "first")
+    second := ident.child(list, "second")
+    third := ident.child(list, "third")
+    listing(s, no_events, 7, false)
+    listing(s, tab, 7, false)
+    listing(s, tab, 7, false)
+    test.check(each, focused(s) == list, "the list is one stop")
+    test.check(each, active_child(s, list) == first, "its first item is active")
+    test.check(each, has_focus(s, first), "keys act on the active item")
+    test.check(each, entered(s), "Tab enters a composite")
+    listing(s, down, 7, false)
+    test.check(each, active_child(s, list) == second, "an arrow moves the active item")
+    test.check(each, focused(s) == list, "focus stays on the list")
+    listing(s, enter, 7, false)
+    test.equal_u64(each, u64(acted(s, second, act_activate)), 0)
+    test.equal_u64(each, u64(lenof deeds(s)), 0)
+    listing(s, down, 7, false)
+    listing(s, down, 7, false)
+    test.check(each, active_child(s, list) == third, "the arrow stops at the last item")
+    listing(s, enter, 7, false)
+    test.equal_u64(each, u64(acted(s, third, act_activate)), 1)
+    listing(s, tab, 7, false)
+    test.check(each, focused(s) == named("after"), "Tab leaves the list as one stop")
+    listing(s, back_tab, 7, false)
+    test.check(each, focused(s) == list, "Shift-Tab comes back to it")
+    test.check(each, active_child(s, list) == third, "with the item that was active")
+    listing(s, up, 7, false)
+    test.check(each, active_child(s, list) == second, "a disabled item can be active")
+    test.check(each, clean(s.report), "nothing was refused")
+end test_a_composite_is_one_stop_with_roving_focus
+
+--  A panel's screen: the stop `back`, a stepper that takes the encoder's
+--  turns as values when entered, and the list `list` with three items.
+screen: (inout s: session, escaping into s events: []event) -> none =
+    list := named("list")
+    start(s, events, instant(0))
+    _ = appear(s, named("back"), ident.root(), true)
+    _ = appear_as(s, named("stepper"), ident.root(), reach_group, true)
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    _ = appear_as(s, ident.child(list, "first"), list, reach_item, true)
+    _ = appear_as(s, ident.child(list, "second"), list, reach_item, true)
+    _ = appear_as(s, ident.child(list, "third"), list, reach_item, true)
+    finish(s)
+end screen
+
+test_a_panel_encoder_reaches_everything: (inout each: test.case) -> none =
+    mut store: [8]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [2]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, panel, done)
+    stepper := named("stepper")
+    list := named("list")
+    screen(s, no_events)
+    screen(s, turn_one)
+    test.check(each, focused(s) == named("back"), "a turn focuses the first stop")
+    screen(s, turn_one)
+    test.check(each, focused(s) == stepper, "the next turn the stepper")
+    test.check(each, not entered(s), "a turn does not enter it")
+    screen(s, press)
+    test.check(each, entered(s), "a press enters it")
+    test.equal_u64(each, u64(lenof deeds(s)), 0)
+    screen(s, turn_two)
+    test.equal_u64(each, u64(acted(s, stepper, act_next)), 2)
+    test.check(each, focused(s) == stepper, "turns inside go to its value")
+    screen(s, long_press)
+    test.check(each, not entered(s), "a long press leaves it")
+    test.check(each, focused(s) == stepper, "as one stop")
+    screen(s, turn_one)
+    test.check(each, focused(s) == list, "a turn moves on to the list")
+    screen(s, press)
+    test.check(each, entered(s) and active_child(s, list) == ident.child(list, "first"), "a press enters the list at its first item")
+    screen(s, turn_one)
+    test.check(each, active_child(s, list) == ident.child(list, "second"), "a turn inside moves the active item")
+    screen(s, press)
+    test.equal_u64(each, u64(acted(s, ident.child(list, "second"), act_activate)), 1)
+    screen(s, long_press)
+    screen(s, turn_one)
+    test.check(each, focused(s) == named("back"), "turns wrap around the stops")
+    screen(s, turn_back)
+    test.check(each, focused(s) == list, "and back")
+    test.check(each, clean(s.report), "nothing was refused")
+    --  Two deliveries fit; a third in one frame is refused and counted.
+    screen(s, press)
+    screen(s, turn_one)
+    screen(s, turn_back)
+    test.check(each, entered(s), "the list is entered")
+    screen(s, three_presses)
+    test.equal_u64(each, u64(lenof deeds(s)), 2)
+    test.equal_u64(each, u64(s.report.actions_refused), 1)
+    test.check(each, not clean(s.report), "the refusal is reported")
+end test_a_panel_encoder_reaches_everything
+
+--  The stops `a`, `b` and `c` under the stop `pane`, each declared when
+--  its bit of `shown` is set (1, 2, 4; 8 for the pane), `b` enabled or
+--  not.  A focus request for `asked` is made when it is not absent.
+pane: (inout s: session, shown: u8, b_enabled: bool, asked: ident.id) -> none =
+    holder := named("pane")
+    start(s, no_events, instant(0))
+    if shown & 8 <> 0 then
+        _ = appear(s, holder, ident.root(), true)
+    end if
+    if shown & 1 <> 0 then
+        _ = appear(s, named("a"), holder, true)
+    end if
+    if shown & 2 <> 0 then
+        _ = appear_as(s, named("b"), holder, reach_stop, b_enabled)
+    end if
+    if shown & 4 <> 0 then
+        _ = appear(s, named("c"), holder, true)
+    end if
+    if asked <> ident.absent() then
+        _ = focus(s, asked)
+    end if
+    finish(s)
+end pane
+
+test_focus_is_repaired_when_its_widget_disappears: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    pane(s, 15, true, named("b"))
+    test.check(each, focused(s) == named("b"), "a request focuses the widget")
+    pane(s, 13, true, ident.absent())
+    test.check(each, focused(s) == named("c"), "focus goes to the next sibling")
+    pane(s, 9, true, ident.absent())
+    test.check(each, focused(s) == named("a"), "else to the previous")
+    pane(s, 8, true, ident.absent())
+    test.check(each, focused(s) == named("pane"), "else to the parent")
+    pane(s, 0, true, ident.absent())
+    test.check(each, focused(s) == ident.absent(), "else to nothing, when nothing can hold it")
+    test.check(each, clean(s.report), "nothing was refused")
+end test_focus_is_repaired_when_its_widget_disappears
+
+test_focus_is_repaired_when_its_widget_is_disabled: (inout each: test.case) -> none =
+    mut store: [4]entry = zeroed
+    mut roster: [4]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    pane(s, 15, true, named("b"))
+    pane(s, 15, false, ident.absent())
+    test.check(each, focused(s) == named("c"), "a disabled widget gives focus to its next sibling")
+    pane(s, 15, true, ident.absent())
+    test.check(each, focused(s) == named("c"), "and does not take it back when enabled")
+    pane(s, 15, false, named("b"))
+    test.check(each, focused(s) == named("c"), "a disabled widget cannot be asked to take focus")
+    test.equal_u64(each, u64(s.report.focus_refused), 1)
+end test_focus_is_repaired_when_its_widget_is_disabled
+
+test_the_active_child_is_repaired: (inout each: test.case) -> none =
+    mut store: [8]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [1]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    list := named("list")
+    second := ident.child(list, "second")
+    --  A request for an item focuses its composite with the item active.
+    start(s, no_events, instant(0))
+    _ = appear_as(s, list, ident.root(), reach_group, true)
+    _ = appear_as(s, ident.child(list, "first"), list, reach_item, true)
+    _ = appear_as(s, second, list, reach_item, true)
+    _ = appear_as(s, ident.child(list, "third"), list, reach_item, true)
+    _ = focus(s, second)
+    finish(s)
+    test.check(each, focused(s) == list, "the composite holds focus")
+    test.check(each, active_child(s, list) == second, "the item asked for is active")
+    listing(s, no_events, 7, false)
+    test.check(each, active_child(s, list) == second, "a disabled item stays active")
+    listing(s, no_events, 5, true)
+    test.check(each, active_child(s, list) == ident.child(list, "third"), "a lost item gives way to the next")
+    listing(s, no_events, 1, true)
+    test.check(each, active_child(s, list) == ident.child(list, "first"), "else to the previous")
+    listing(s, no_events, 0, true)
+    test.check(each, active_child(s, list) == ident.absent(), "else to none")
+    test.check(each, focused(s) == list, "the empty list keeps focus")
+    listing(s, no_events, 6, true)
+    test.check(each, active_child(s, list) == second, "a focused list takes its first item when it has one again")
+end test_the_active_child_is_repaired
+
+--  A page with the stops `open` and `other`, and, when `dialog` is set,
+--  the modal `dialog` with the stops `yes` and `no`.
+page: (inout s: session, escaping into s events: []event, dialog: bool) -> none =
+    dialog_id := named("dialog")
+    start(s, events, instant(0))
+    _ = appear(s, named("open"), ident.root(), true)
+    _ = appear(s, named("other"), ident.root(), true)
+    if dialog then
+        _ = appear(s, dialog_id, ident.root(), false)
+        _ = modal(s, dialog_id)
+        _ = appear(s, ident.child(dialog_id, "yes"), dialog_id, true)
+        _ = appear(s, ident.child(dialog_id, "no"), dialog_id, true)
+    end if
+    finish(s)
+end page
+
+test_a_modal_gates_input: (inout each: test.case) -> none =
+    mut store: [8]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [2]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    dialog_id := named("dialog")
+    yes := ident.child(dialog_id, "yes")
+    no := ident.child(dialog_id, "no")
+    page(s, no_events, false)
+    page(s, tab, false)
+    test.check(each, focused(s) == named("open"), "the button that opens the dialog has focus")
+    page(s, enter, true)
+    test.check(each, focused(s) == yes, "the dialog takes focus when it opens")
+    page(s, tab, true)
+    test.check(each, focused(s) == no, "Tab moves inside it")
+    page(s, tab, true)
+    test.check(each, focused(s) == yes, "and stays inside it")
+    page(s, back_tab, true)
+    test.check(each, focused(s) == no, "Shift-Tab too")
+    --  Input is gated: a widget outside the dialog is not reachable and
+    --  cannot be asked to take focus.
+    start(s, no_events, instant(0))
+    _ = appear(s, named("open"), ident.root(), true)
+    test.check(each, not reachable(s, named("open")), "the page is out of reach")
+    _ = focus(s, named("open"))
+    _ = appear(s, dialog_id, ident.root(), false)
+    _ = modal(s, dialog_id)
+    _ = appear(s, yes, dialog_id, true)
+    test.check(each, reachable(s, yes), "the dialog is in reach")
+    _ = appear(s, no, dialog_id, true)
+    finish(s)
+    test.equal_u64(each, u64(s.report.focus_refused), 1)
+    test.check(each, focused(s) == no, "focus stayed in the dialog")
+    page(s, escape, true)
+    test.equal_u64(each, u64(acted(s, dialog_id, act_leave)), 1)
+    page(s, no_events, false)
+    test.check(each, focused(s) == named("open"), "focus goes back to what opened it")
+    start(s, no_events, instant(0))
+    test.check(each, reachable(s, named("open")), "and the page is in reach again")
+    finish(s)
+end test_a_modal_gates_input
+
+test_focus_works_with_a_full_store: (inout each: test.case) -> none =
+    mut store: [1]entry = zeroed
+    mut roster: [8]widget = zeroed
+    mut drawn: [1]command = zeroed
+    mut nodes_a: [1]node = zeroed
+    mut text_a: [1]u8 = zeroed
+    mut nodes_b: [1]node = zeroed
+    mut text_b: [1]u8 = zeroed
+    mut done: [2]deed = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    navigation(s, desktop, done)
+    list := named("list")
+    listing(s, no_events, 7, true)
+    test.equal_u64(each, u64(s.report.state_refused), 5)
+    listing(s, tab, 7, true)
+    listing(s, tab, 7, true)
+    test.check(each, focused(s) == list, "a composite with no record still takes focus")
+    test.check(each, active_child(s, list) == ident.absent(), "but keeps no active child")
+    listing(s, down, 7, true)
+    test.equal_u64(each, u64(acted(s, list, act_next_item)), 1)
+    --  With no record, nothing says where it stood: focus goes to the
+    --  first stop.
+    start(s, no_events, instant(0))
+    _ = appear(s, named("before"), ident.root(), true)
+    _ = appear(s, named("after"), ident.root(), true)
+    finish(s)
+    test.check(each, focused(s) == named("before"), "a lost widget with no record gives focus to the first stop")
+end test_focus_works_with_a_full_store

@@ -315,7 +315,7 @@ SR-95 a compiler diagnostic.
 
 ### R3.20 — Focus, keyboard and panel-encoder routing
 
-Status: active
+Status: complete
 Depends on: R3.10
 
 Specify in `SPEC.md` and implement focus in two tiers, a `focused_id`
@@ -329,6 +329,18 @@ Exit evidence: `SPEC.md` rules and headless tests that pin focus
 traversal, a composite's roving focus and active descendant, repair on
 disappearance and on disabling, modal gating and navigation by a panel's
 encoder, passing under `scripts/refine test`.
+
+Done: module `frame`, new file `focus.ldn`: widgets declared as a stop,
+a composite, an item or none, enabled or not (`appear_as`); a focused
+widget in the session and an active child in each composite's record;
+abstract actions bound by the caller to keys on press or release and an
+encoder's `turn` event, taken over the last frame's widgets when a frame
+starts, with what focus does not use delivered as deeds into caller
+storage; repair to the last frame's next sibling, else previous, else an
+ancestor, else the first stop, for focus and for active children; and
+a modal that confines focus, gates `reachable` and gives focus back.
+`SPEC.md` [0300] to [0370]; D-106 to D-109; D-11 pinned for the core.
+`frame/focus_test.ldn`, eight cases.
 
 ### R3.30 — Layout, text-measure boundary and theme tokens
 

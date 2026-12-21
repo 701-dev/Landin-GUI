@@ -1,0 +1,580 @@
+--  Focus, in two tiers, and navigation by abstract actions (SPEC.md,
+--  "Focus").  One widget holds focus: a stop, or a composite that takes
+--  one stop for all its items, and each composite keeps its active child
+--  in its record.  Actions come from the caller's key bindings and from a
+--  rotary encoder; `start` applies them over the last frame's widgets,
+--  which are what the user saw, and `finish` repairs focus that was lost,
+--  honours a focus request and moves focus in and out of a modal.
+
+import dev701/gui/ident
+
+--- How a widget takes focus.  A stop is reached by `next_stop` and
+--- `previous_stop`, as by a desktop's Tab; a composite is one stop whose
+--- items are reached inside it; an item belongs to the composite that is
+--- its parent and is never a stop of its own.
+public reach: type = distinct u8
+
+public reach_none: reach = reach(0)
+public reach_stop: reach = reach(1)
+public reach_group: reach = reach(2)
+public reach_item: reach = reach(3)
+
+--- An abstract navigation action, which the caller's keys are bound to.
+public action: type = distinct u8
+
+--- Move inside the entered composite, or else to the next or previous
+--- stop: a panel's keys and its encoder's turn.
+public act_next: action = action(1)
+public act_previous: action = action(2)
+
+--- Move to the next or previous stop, wrapping: a desktop's Tab and
+--- Shift-Tab.
+public act_next_stop: action = action(3)
+public act_previous_stop: action = action(4)
+
+--- Move inside the focused composite, entering it: a desktop's arrows.
+public act_next_item: action = action(5)
+public act_previous_item: action = action(6)
+
+--- Enter the focused composite.
+public act_enter: action = action(7)
+
+--- Leave the entered composite, or else go back: a desktop's Escape, a
+--- panel's back key or long press.
+public act_leave: action = action(8)
+
+--- Activate what has focus; on a composite not entered, enter it.
+public act_activate: action = action(9)
+
+--- A key bound to an action.  The action is taken on the edge `pressed`
+--- names: true for the key's press, false for its release.
+public binding: type = struct
+    code: u32
+    pressed: bool
+    act: action
+end binding
+
+--- An action delivered to a widget, for the application to act on.
+public deed: type = struct
+    which: ident.id
+    act: action
+end deed
+
+--- Bind the caller's keys to actions and give the list into which the
+--- actions focus does not consume are delivered.  Until it is called
+--- no key is bound, and every delivery is refused.
+public navigation: (inout s: session, escaping into s keys: []binding,
+                    escaping into s deeds: []mut deed) -> none =
+    s.keys = keys
+    s.deeds = deeds
+    s.deed_count = 0
+end navigation
+
+--- Declare `which` a modal for this frame: from the next frame on,
+--- focus stays among its descendants and `reachable` is false of every
+--- widget outside it, until a frame does not declare it.  Of the
+--- modals a frame declares, the last stands.  It keeps a record, in
+--- which it holds what to give focus back to.  Refused, and false,
+--- outside a frame and for the absent id.
+public modal: (inout s: session, which: ident.id) -> (gated: bool) =
+    gated = false
+    if not s.open then
+        return
+    end if
+    if which == ident.absent() then
+        s.report.absent_ids = s.report.absent_ids + 1
+        return
+    end if
+    s.modal_next = which
+    held := admit(s, which)
+    if held.kept then
+        s.store[held.slot].seen = s.number
+        s.store[held.slot].gated = s.number
+    end if
+    gated = true
+end modal
+
+--- The widget that holds focus, a stop or a composite, or absent.
+public focused: (s: session) -> (which: ident.id) =
+    which = s.focused
+end focused
+
+--- Whether the focused composite is entered, so that `next` and
+--- `previous` move inside it.
+public entered: (s: session) -> (yes: bool) =
+    yes = s.entered
+end entered
+
+--- The active child of the composite `group`, kept in its record, or
+--- absent.
+public active_child: (s: session, group: ident.id) -> (which: ident.id) =
+    which = ident.absent()
+    held := locate(s, group)
+    if held.kept then
+        which = s.store[held.slot].active
+    end if
+end active_child
+
+--- Whether keys act on `which`: it holds focus, or it is the active
+--- child of the composite that does.
+public has_focus: (s: session, which: ident.id) -> (yes: bool) =
+    yes = false
+    if which == ident.absent() or s.focused == ident.absent() then
+        return
+    end if
+    yes = which == s.focused or which == active_child(s, s.focused)
+end has_focus
+
+--- Whether input may reach `which`: no modal is in effect, or `which`
+--- is the modal or below it among the widgets declared so far.
+public reachable: (s: session, which: ident.id) -> (yes: bool) =
+    yes = within(s, which, s.modal)
+end reachable
+
+--- The actions delivered in this frame, in the order they were taken.
+public deeds: (s: session) -> (list: []mut deed from s) =
+    list = s.deeds[0..<s.deed_count]
+end deeds
+
+--- How many times `act` was delivered to `which` in this frame.
+public acted: (s: session, which: ident.id, act: action) -> (times: u32) =
+    times = 0
+    for index in usize(0)..<s.deed_count do
+        if s.deeds[index].which == which and s.deeds[index].act == act then
+            times = times + 1
+        end if
+    end for
+end acted
+
+--  Take each event's actions in turn: a bound key's on its edge, and an
+--  encoder's turn as that many `next` or `previous`.
+steer: (inout s: session, events: []event) -> none =
+    for index in usize(0)..<lenof events do
+        happened := events[index]
+        match happened.kind
+            key(code, pressed): begin
+                bound := binding_of(s, code, pressed)
+                if bound.found then
+                    navigate(s, bound.act)
+                end if
+            end
+            turn(steps): begin
+                mut left := i32(steps)
+                while left > 0 do
+                    navigate(s, act_next)
+                    left = left - 1
+                end while
+                while left < 0 do
+                    navigate(s, act_previous)
+                    left = left + 1
+                end while
+            end
+            pointer(x, y, pressed): begin
+            end
+        end match
+    end for
+end steer
+
+--  The action the first binding of `code` on that edge names.
+binding_of: (s: session, code: u32, pressed: bool) -> (act: action, found: bool) =
+    act = action(0)
+    found = false
+    for index in usize(0)..<lenof s.keys do
+        bound := s.keys[index]
+        if bound.code == code and bound.pressed == pressed then
+            act = bound.act
+            found = true
+            return
+        end if
+    end for
+end binding_of
+
+--  Take one action over the frame arena, which holds the last frame's
+--  widgets when `start` calls this.
+navigate: (inout s: session, act: action) -> none =
+    focus := s.focused
+    held := seat(s, focus)
+    group := held.found and s.widgets[held.at].reach == reach_group
+    roving := group and keeps_items(s, focus)
+    if act == act_next_stop or act == act_previous_stop then
+        arrive(s, step_stop(s, focus, act == act_next_stop), true)
+    elsif act == act_next or act == act_previous then
+        if group and s.entered then
+            inside(s, focus, roving, act, act == act_next)
+        else
+            arrive(s, step_stop(s, focus, act == act_next), false)
+        end if
+    elsif act == act_next_item or act == act_previous_item then
+        if group then
+            s.entered = true
+            inside(s, focus, roving, act, act == act_next_item)
+        else
+            deliver(s, focus, act)
+        end if
+    elsif act == act_enter then
+        if group then
+            s.entered = true
+        end if
+    elsif act == act_activate then
+        if group and not s.entered then
+            s.entered = true
+        elsif roving then
+            target := active_child(s, focus)
+            at := seat(s, target)
+            if at.found and s.widgets[at.at].enabled then
+                deliver(s, target, act)
+            end if
+        else
+            deliver(s, focus, act)
+        end if
+    elsif act == act_leave then
+        if group and s.entered then
+            s.entered = false
+        elsif s.modal <> ident.absent() then
+            deliver(s, s.modal, act)
+        else
+            deliver(s, focus, act)
+        end if
+    end if
+end navigate
+
+--  Move the active child of the composite `group`, or, when it keeps
+--  none, deliver the action to it.
+inside: (inout s: session, group: ident.id, roving: bool, act: action,
+         forward: bool) -> none =
+    if roving then
+        set_active(s, group, step_item(s, group, active_child(s, group), forward))
+    else
+        deliver(s, group, act)
+    end if
+end inside
+
+--  Give focus to `which`.  A composite reached keeps its active child
+--  when that is still one of its items, else takes its first.
+arrive: (inout s: session, which: ident.id, entering: bool) -> none =
+    s.focused = which
+    held := seat(s, which)
+    group := held.found and s.widgets[held.at].reach == reach_group
+    s.entered = entering and group
+    if group then
+        current := active_child(s, which)
+        at := seat(s, current)
+        if not at.found or not item_of(s, at.at, which) then
+            set_active(s, which, first_item(s, which))
+        end if
+    end if
+end arrive
+
+--  Append an action delivered to `which`; refused, and counted, when the
+--  list is full.
+deliver: (inout s: session, which: ident.id, act: action) -> none =
+    if which == ident.absent() then
+        return
+    end if
+    if s.deed_count >= lenof s.deeds then
+        s.report.actions_refused = s.report.actions_refused + 1
+        return
+    end if
+    s.deeds[s.deed_count] = (which: which, act: act)
+    s.deed_count = s.deed_count + 1
+end deliver
+
+--  The position in the frame arena of `which`, if it is there.
+seat: (s: session, which: ident.id) -> (at: usize, found: bool) =
+    at = 0
+    found = false
+    if which == ident.absent() then
+        return
+    end if
+    for index in usize(0)..<s.widget_count do
+        if s.widgets[index].which == which then
+            at = index
+            found = true
+            return
+        end if
+    end for
+end seat
+
+--  Whether `which` is `scope` or below it in the frame arena.  Every
+--  widget is within the absent scope.
+within: (s: session, which: ident.id, scope: ident.id) -> (yes: bool) =
+    yes = true
+    if scope == ident.absent() then
+        return
+    end if
+    mut here := which
+    mut steps := s.widget_count + 1
+    while steps > 0 and here <> ident.absent() do
+        if here == scope then
+            return
+        end if
+        held := seat(s, here)
+        if not held.found then
+            steps = 0
+        else
+            here = s.widgets[held.at].parent
+            steps = steps - 1
+        end if
+    end while
+    yes = false
+end within
+
+--  Whether the arena's widget at `at` can hold focus: a stop or a
+--  composite, enabled, and within the modal in effect.
+holds: (s: session, at: usize) -> (yes: bool) =
+    placed := s.widgets[at]
+    yes = (placed.reach == reach_stop or placed.reach == reach_group) and
+          placed.enabled and within(s, placed.which, s.modal)
+end holds
+
+--  Whether `which` is in the arena and can hold focus.
+can_hold: (s: session, which: ident.id) -> (yes: bool) =
+    held := seat(s, which)
+    yes = held.found and holds(s, held.at)
+end can_hold
+
+--  The stop after or before `from` in the arena's order, wrapping; from
+--  a widget not in the arena, the first or the last.  `from` itself when
+--  no other can hold focus.
+step_stop: (s: session, origin_id: ident.id, forward: bool) -> (next: ident.id) =
+    next = origin_id
+    count := s.widget_count
+    if count == 0 then
+        return
+    end if
+    held := seat(s, origin_id)
+    mut origin := held.at
+    if not held.found then
+        origin = if forward then count - 1 else 0 end if
+    end if
+    for step in usize(1)..<count + 1 do
+        at := if forward then (origin + step) % count else (origin + count - step) % count end if
+        if holds(s, at) then
+            next = s.widgets[at].which
+            return
+        end if
+    end for
+end step_stop
+
+--  Whether the arena's widget at `at` is an item of `group`.
+item_of: (s: session, at: usize, group: ident.id) -> (yes: bool) =
+    yes = s.widgets[at].reach == reach_item and s.widgets[at].parent == group
+end item_of
+
+--  The first item of `group` in the arena, or absent.
+first_item: (s: session, group: ident.id) -> (which: ident.id) =
+    which = ident.absent()
+    for index in usize(0)..<s.widget_count do
+        if item_of(s, index, group) then
+            which = s.widgets[index].which
+            return
+        end if
+    end for
+end first_item
+
+--  Whether `group` has items in the arena and a record to keep its
+--  active child in.
+keeps_items: (s: session, group: ident.id) -> (yes: bool) =
+    held := locate(s, group)
+    yes = held.kept and first_item(s, group) <> ident.absent()
+end keeps_items
+
+--  The item after or before `from` among the items of `group`, in the
+--  arena's order, staying at the ends; from what is not one of its
+--  items, the first.
+step_item: (s: session, group: ident.id, origin_id: ident.id, forward: bool)
+           -> (next: ident.id) =
+    next = origin_id
+    held := seat(s, origin_id)
+    if not held.found or not item_of(s, held.at, group) then
+        next = first_item(s, group)
+        return
+    end if
+    if forward then
+        for index in held.at + 1..<s.widget_count do
+            if item_of(s, index, group) then
+                next = s.widgets[index].which
+                return
+            end if
+        end for
+    else
+        mut index := held.at
+        while index > 0 do
+            index = index - 1
+            if item_of(s, index, group) then
+                next = s.widgets[index].which
+                return
+            end if
+        end while
+    end if
+end step_item
+
+--  Keep `which` as the active child of `group`, when `group` has a
+--  record.
+set_active: (inout s: session, group: ident.id, which: ident.id) -> none =
+    held := locate(s, group)
+    if held.kept then
+        s.store[held.slot].active = which
+    end if
+end set_active
+
+--  Settle focus as a frame finishes, over its arena and before the
+--  records take its positions, so that they still say where each widget
+--  stood in the last finished frame.  A modal that closed gives focus
+--  back to what it holds, one that opens keeps the focus it found, a
+--  focus request that can be honoured is, and focus that can no longer
+--  be held is repaired.  Then each composite's active child is repaired.
+settle: (inout s: session) -> none =
+    before := s.focused
+    former := s.modal
+    scope := s.modal_next
+    mut wanted := s.focused
+    mut entering := s.entered
+    if former <> ident.absent() and former <> scope then
+        held := locate(s, former)
+        if not held.kept or s.store[held.slot].gated <> s.number then
+            wanted = ident.absent()
+            if held.kept then
+                back := s.store[held.slot].back
+                if back <> former then
+                    wanted = back
+                end if
+                s.store[held.slot].back = ident.absent()
+            end if
+        end if
+    end if
+    if scope <> ident.absent() and scope <> former then
+        held := locate(s, scope)
+        if held.kept and s.store[held.slot].back == ident.absent() then
+            --  A modal opened with nothing focused holds itself, which
+            --  gives focus back to nothing.
+            s.store[held.slot].back = if wanted == ident.absent() then scope else wanted end if
+        end if
+    end if
+    s.modal = scope
+    asked := s.requests.focus
+    mut honoured := false
+    if asked <> ident.absent() then
+        at := seat(s, asked)
+        if at.found and holds(s, at.at) then
+            wanted = asked
+            entering = false
+            honoured = true
+        elsif at.found and s.widgets[at.at].reach == reach_item and
+          can_hold(s, s.widgets[at.at].parent) then
+            wanted = s.widgets[at.at].parent
+            set_active(s, wanted, asked)
+            entering = true
+            honoured = true
+        else
+            s.report.focus_refused = s.report.focus_refused + 1
+        end if
+    end if
+    if wanted <> ident.absent() then
+        if not can_hold(s, wanted) then
+            wanted = repair(s, wanted)
+        end if
+    elsif scope <> ident.absent() then
+        wanted = step_stop(s, ident.absent(), true)
+    end if
+    if wanted <> before and not honoured then
+        entering = false
+    end if
+    for index in usize(0)..<s.widget_count do
+        if s.widgets[index].reach == reach_group then
+            mend_active(s, s.widgets[index].which)
+        end if
+    end for
+    arrive(s, wanted, entering)
+end settle
+
+--  The widget focus goes to when `lost` can no longer hold it: of the
+--  widgets that stood beside it, under the same parent, in the frame its
+--  record was last placed in and that can hold focus now, the next in
+--  that frame's order, else the previous; else its parent, or the
+--  nearest ancestor in this frame that can hold focus; else the first
+--  stop; else absent.
+repair: (s: session, lost: ident.id) -> (next: ident.id) =
+    held := locate(s, lost)
+    if held.kept and s.store[held.slot].placed <> 0 then
+        was := s.store[held.slot]
+        beside := neighbour(s, was, false)
+        if beside <> ident.absent() then
+            next = beside
+            return
+        end if
+        mut here := was.parent
+        mut steps := s.widget_count + 1
+        while steps > 0 and here <> ident.absent() do
+            at := seat(s, here)
+            if not at.found then
+                steps = 0
+            elsif holds(s, at.at) then
+                next = here
+                return
+            else
+                here = s.widgets[at.at].parent
+                steps = steps - 1
+            end if
+        end while
+    end if
+    next = step_stop(s, ident.absent(), true)
+end repair
+
+--  The widget in the arena that stood next after `was`, else next
+--  before it, among those under its parent in the frame `was` was placed
+--  in: as a stop that can hold focus, or, with `items`, as an item of
+--  that parent.  Absent when there is none.
+neighbour: (s: session, was: entry, items: bool) -> (next: ident.id) =
+    next = ident.absent()
+    mut after := ident.absent()
+    mut after_order := no_order
+    mut before := ident.absent()
+    mut before_order: u32 = 0
+    for index in usize(0)..<s.widget_count do
+        candidate := s.widgets[index]
+        fits := if items then item_of(s, index, was.parent) else holds(s, index) end if
+        held := locate(s, candidate.which)
+        if fits and held.kept and candidate.which <> was.which then
+            other := s.store[held.slot]
+            if other.placed == was.placed and other.parent == was.parent then
+                if other.order > was.order and other.order <= after_order then
+                    after = candidate.which
+                    after_order = other.order
+                end if
+                if other.order < was.order and (before == ident.absent() or other.order > before_order) then
+                    before = candidate.which
+                    before_order = other.order
+                end if
+            end if
+        end if
+    end for
+    next = if after <> ident.absent() then after else before end if
+end neighbour
+
+--  Repair the active child of `group` when it is no longer one of its
+--  items: the item that stood next after it, else before it, else the
+--  first item, else absent.  A disabled item stays active.
+mend_active: (inout s: session, group: ident.id) -> none =
+    held := locate(s, group)
+    if not held.kept then
+        return
+    end if
+    current := s.store[held.slot].active
+    if current == ident.absent() then
+        return
+    end if
+    at := seat(s, current)
+    if at.found and item_of(s, at.at, group) then
+        return
+    end if
+    mut next := ident.absent()
+    was := locate(s, current)
+    if was.kept and s.store[was.slot].parent == group then
+        next = neighbour(s, s.store[was.slot], true)
+    end if
+    if next == ident.absent() then
+        next = first_item(s, group)
+    end if
+    s.store[held.slot].active = next
+end mend_active

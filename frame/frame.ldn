@@ -34,11 +34,13 @@ public command: type = struct
     end kind
 end command
 
---- One input event, as the platform or a test gives it.
+--- One input event, as the platform or a test gives it.  `turn` is a
+--- rotary encoder's detents since the last event, positive clockwise.
 public event: type = struct
     kind: variant
         key: (code: u32, pressed: bool) |
-        pointer: (x: i32, y: i32, pressed: bool)
+        pointer: (x: i32, y: i32, pressed: bool) |
+        turn: (steps: i8)
     end kind
 end event
 
@@ -68,7 +70,10 @@ public no_order: u32 = 0xffffffff
 --- parent's id, and its position among that frame's focusable widgets
 --- counting from zero, or `no_order`.  `placed` is that frame's number,
 --- zero before one finishes; `seen` the last frame that declared the
---- widget or kept its record.  `data` is the widget's own.
+--- widget or kept its record.  `active` is a composite's active child,
+--- `back` what a modal returns focus to and `gated` the last frame that
+--- declared the widget a modal (SPEC.md, "Focus").  `data` is the
+--- widget's own.
 public entry: type = struct
     which: ident.id
     parent: ident.id
@@ -76,14 +81,27 @@ public entry: type = struct
     focusable: bool
     seen: u64
     placed: u64
+    active: ident.id
+    back: ident.id
+    gated: u64
     data: [4]u64
 end entry
 
---- One widget of the frame, as the frame arena records it.
+--  A free record.
+blank: () -> (free: entry) =
+    free = (which: ident.absent(), parent: ident.absent(), order: no_order,
+            focusable: false, seen: 0, placed: 0, active: ident.absent(),
+            back: ident.absent(), gated: 0, data: zeroed)
+end blank
+
+--- One widget of the frame, as the frame arena records it: how it
+--- takes focus and whether it is enabled.
 public widget: type = struct
     which: ident.id
     parent: ident.id
     order: u32
+    reach: reach
+    enabled: bool
 end widget
 
 --- One node of an accessibility snapshot.  Its name is the bytes
@@ -135,6 +153,8 @@ public report: type = struct
     nodes_refused: u32
     names_cut: u32
     requests_refused: u32
+    actions_refused: u32
+    focus_refused: u32
     time_back: bool
     retired: u32
 end report
@@ -157,6 +177,13 @@ public session: type = struct
     command_count: usize
     requests: requests
     report: report
+    keys: []binding
+    deeds: []mut deed
+    deed_count: usize
+    focused: ident.id
+    entered: bool
+    modal: ident.id
+    modal_next: ident.id
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -171,8 +198,7 @@ public over: (store: []mut entry, widgets: []mut widget,
              -> (s: session from store, widgets, commands, shown_nodes,
                  shown_text, building_nodes, building_text) =
     for each in store do
-        each = (which: ident.absent(), parent: ident.absent(),
-                order: no_order, focusable: false, seen: 0, placed: 0, data: zeroed)
+        each = blank()
     end for
     s = (store: store, widgets: widgets, commands: commands,
          shown: (nodes: shown_nodes, text: shown_text, count: 0,
@@ -181,7 +207,9 @@ public over: (store: []mut entry, widgets: []mut widget,
                     text_used: 0, frame: 0),
          events: [], linger: linger, number: 0, now: instant(0),
          open: false, widget_count: 0, focusable_count: 0,
-         command_count: 0, requests: quiet(), report: zeroed)
+         command_count: 0, requests: quiet(), report: zeroed, keys: [],
+         deeds: [], deed_count: 0, focused: ident.absent(), entered: false,
+         modal: ident.absent(), modal_next: ident.absent())
 end over
 
 quiet: () -> (asked: requests) =
@@ -190,7 +218,9 @@ quiet: () -> (asked: requests) =
              focus: ident.absent())
 end quiet
 
---- Open the next frame with its events and the time.  The frame arena,
+--- Open the next frame with its events and the time.  The events'
+--- navigation actions move focus over the last frame's widgets, which
+--- are what was shown (SPEC.md, "Focus").  Then the frame arena,
 --- the requests, the report and the snapshot being built are reset; the
 --- store and the shown snapshot are not.  A time earlier than the last
 --- frame's is taken as the last frame's, and `time_back` says so.  An
@@ -208,6 +238,9 @@ public start: (inout s: session, escaping into s events: []event,
     end if
     s.number = s.number + 1
     s.events = events
+    s.deed_count = 0
+    s.modal_next = ident.absent()
+    steer(s, events)
     s.open = true
     s.widget_count = 0
     s.focusable_count = 0
@@ -219,13 +252,24 @@ public start: (inout s: session, escaping into s events: []event,
 end start
 
 --- Declare that the widget `which`, a child of `parent`, is in this
---- frame.  A focusable widget takes the next position among the
---- frame's focusable widgets, and a record in the store, which takes
---- its parent and position when the frame finishes.  Refused, and false, outside a frame, for the absent id,
---- for an id already declared in this frame, and when the frame's list
---- of widgets is full.
+--- frame: `appear_as` with `reach_stop` for a focusable widget and
+--- `reach_none` for one that is not, enabled.
 public appear: (inout s: session, which: ident.id, parent: ident.id,
                 focusable: bool) -> (placed: bool) =
+    how := if focusable then reach_stop else reach_none end if
+    placed = appear_as(s, which, parent, how, true)
+end appear
+
+--- Declare that the widget `which`, a child of `parent`, is in this
+--- frame, taking focus as `how` says and enabled or not.  A focusable
+--- widget, one whose `how` is not `reach_none`, takes the next position
+--- among the frame's focusable widgets, and a record in the store, which
+--- takes its parent and position when the frame finishes.  Refused, and
+--- false, outside a frame, for the absent id, for an id already declared
+--- in this frame, and when the frame's list of widgets is full.
+public appear_as: (inout s: session, which: ident.id, parent: ident.id,
+                   how: reach, enabled: bool) -> (placed: bool) =
+    focusable := how <> reach_none
     placed = false
     if not s.open then
         return
@@ -249,14 +293,15 @@ public appear: (inout s: session, which: ident.id, parent: ident.id,
         order = s.focusable_count
         s.focusable_count = s.focusable_count + 1
     end if
-    s.widgets[s.widget_count] = (which: which, parent: parent, order: order)
+    s.widgets[s.widget_count] = (which: which, parent: parent, order: order,
+                                 reach: how, enabled: enabled)
     s.widget_count = s.widget_count + 1
     placed = true
     held := if focusable then admit(s, which) else locate(s, which) end if
     if held.kept then
         s.store[held.slot].seen = s.number
     end if
-end appear
+end appear_as
 
 --- The store's record for `which`, made the first time it is asked for
 --- and kept while the widget appears.  `kept` is false, and the widget
@@ -289,9 +334,9 @@ admit: (inout s: session, which: ident.id) -> (slot: usize, kept: bool) =
     end if
     for each, index in s.store do
         if each.which == ident.absent() then
-            each = (which: which, parent: ident.absent(), order: no_order,
-                    focusable: false, seen: s.number, placed: 0,
-                    data: zeroed)
+            each = blank()
+            each.which = which
+            each.seen = s.number
             slot = index
             kept = true
             return
@@ -432,7 +477,7 @@ public focus: (inout s: session, which: ident.id) -> (asked: bool) =
     asked = true
 end focus
 
---- Close the frame: give each record of a widget declared in it that
+--- Close the frame: settle focus (SPEC.md, "Focus"), give each record of a widget declared in it that
 --- widget's parent, position and whether it was focusable, release
 --- each record not seen for more than `linger` frames, and show the
 --- snapshot that was built.  Until then a record says where its widget
@@ -444,6 +489,7 @@ public finish: (inout s: session) -> none =
     if not s.open then
         return
     end if
+    settle(s)
     for index in usize(0)..<s.widget_count do
         placed := s.widgets[index]
         held := locate(s, placed.which)
@@ -456,8 +502,7 @@ public finish: (inout s: session) -> none =
     end for
     for each in s.store do
         if each.which <> ident.absent() and s.number - each.seen > s.linger then
-            each = (which: ident.absent(), parent: ident.absent(),
-                    order: no_order, focusable: false, seen: 0, placed: 0, data: zeroed)
+            each = blank()
             s.report.retired = s.report.retired + 1
         end if
     end for
@@ -486,5 +531,6 @@ public clean: (seen: report) -> (yes: bool) =
           seen.absent_ids == 0 and seen.state_refused == 0 and
           seen.commands_refused == 0 and seen.nodes_refused == 0 and
           seen.names_cut == 0 and seen.requests_refused == 0 and
+          seen.actions_refused == 0 and seen.focus_refused == 0 and
           not seen.time_back
 end clean

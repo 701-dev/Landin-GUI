@@ -6,7 +6,8 @@ a 128 by 64 monochrome panel on a microcontroller at one end, and
 Windows, macOS, Linux and the browser at the other.
 
 **Status: begun, not usable.** The package builds and holds two modules,
-widget identity and the frame's lifecycle over bounded storage. There is
+widget identity and the frame's lifecycle over bounded storage, with
+focus and navigation by keys or an encoder. There is
 no window and no widget yet.
 [What the product does today](docs/capabilities.md) is the full list.
 
