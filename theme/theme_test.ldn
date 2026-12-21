@@ -160,8 +160,8 @@ test_states_are_distinct_on_one_bit: (inout each: test.case) -> none =
                                  frame.state_disabled, frame.state_invalid]
     field: [4]frame.states = [frame.state_focused, frame.state_disabled,
                               frame.state_read_only, frame.state_invalid]
-    row: [3]frame.states = [frame.state_focused, frame.state_selected,
-                            frame.state_disabled]
+    row: [4]frame.states = [frame.state_focused, frame.state_selected,
+                            frame.state_pressed, frame.state_disabled]
     heights: [2]i32 = [8, 5]
     for height in heights do
         buttons := alike_pairs(button, plain, false, height)
@@ -174,7 +174,7 @@ test_states_are_distinct_on_one_bit: (inout each: test.case) -> none =
         test.equal_u64(each, fields.drawn, 16)
         test.equal_u64(each, fields.pairs, 0)
         rows := alike_pairs(row, disclosures, false, height)
-        test.equal_u64(each, rows.drawn, 24)
+        test.equal_u64(each, rows.drawn, 48)
         test.equal_u64(each, rows.pairs, 0)
     end for
     --  The control: a table that showed focus by inversion, as selection
@@ -254,7 +254,7 @@ test_rings_are_outset: (inout each: test.case) -> none =
     drawn := frame.commands(s)
     test.equal_u64(each, u64(lenof drawn), 4)
     expected: [4]frame.rect = [widget_area, grow(widget_area, -1), grow(widget_area, 1),
-                               grow(widget_area, 2)]
+                               grow(widget_area, 3)]
     for item, index in drawn do
         match item.kind
             frame.fill(area, colour): test.failure(each, "no fill is drawn")
@@ -264,6 +264,19 @@ test_rings_are_outset: (inout each: test.case) -> none =
             end
         end match
     end for
+    --  On one bit, a pixel of the surface parts the focus rule from
+    --  the frame, and from the default ring when there is one.
+    focused := render(s, frame.state_focused, false, 8)
+    test.check(each, ruled_apart(focused, 2), "the rule is two pixels out, a pixel from the frame")
+    both := frame.state_focused | frame.state_default
+    ringed := render(s, both, false, 8)
+    test.check(each, ruled_apart(ringed, 3), "beside the default ring the rule moves out a pixel")
+    test.check(each, ringed.bits[usize((widget_area.y - 1) * wide + widget_area.x + 4)], "the ring is drawn")
+    --  Under the inversion the frame is paper, so a press shows.
+    selected := render(s, frame.state_selected, false, 8)
+    pressing := frame.state_selected | frame.state_pressed
+    pressed := render(s, pressing, false, 8)
+    test.check(each, not alike(selected, pressed), "a selected widget shows its press")
     --  The rings lie outside the widget's area and the press inside it,
     --  so the widget's size and its neighbours' places never change.
     test.check(each, widget_area.x == 8 and widget_area.width == 24, "the area is the widget's own")
@@ -274,6 +287,15 @@ test_rings_are_outset: (inout each: test.case) -> none =
     frame.finish(s)
     test.check(each, s.report.commands_refused > 0, "the refusal is counted")
 end test_rings_are_outset
+
+--  Whether the canvas has the focus rule `apart` pixels outside the
+--  widget's area, along its top, with paper just inside the rule.
+ruled_apart: (c: canvas, apart: i32) -> (yes: bool) =
+    x := widget_area.x + 4
+    rule := c.bits[usize((widget_area.y - apart) * wide + x)]
+    inside := c.bits[usize((widget_area.y - apart + 1) * wide + x)]
+    yes = rule and not inside
+end ruled_apart
 
 test_host_contrast: (inout each: test.case) -> none =
     black: colour = (red: 0, green: 0, blue: 0)
@@ -314,6 +336,8 @@ test_sizes_are_tokens: (inout each: test.case) -> none =
     test.equal_i64(each, i64(host.text_scale_max), 200)
     test.check(each, host.spacing_label < host.spacing_group, "a label sits nearer its field than the next group")
     test.check(each, host.scrollbar_thumb_min >= host.target_min, "a thumb is no smaller than a target")
+    least := host_sizes(1)
+    test.check(each, least.spacing_label < least.spacing_group, "even for a one pixel line")
     larger := host_sizes(32)
     test.check(each, larger.spacing_group == 32 and larger.spacing_label == 8, "spacing follows the measured line")
     test.equal_i64(each, i64(larger.target_min), 24)

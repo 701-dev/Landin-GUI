@@ -355,7 +355,7 @@ reflow, per-item clipping and an overflow report over caller storage),
 `measure` (the caller's text measure, elision at the platform's
 boundaries) and `theme` (colour and size tokens, the `host` palette at
 WCAG AA, the `panel`'s one-channel-per-state table and drawing); twelve
-states in `frame`. `SPEC.md` [0400] to [0540], D-116 to D-120; five,
+states in `frame`. `SPEC.md` [0400] to [0540], D-116 to D-120; six,
 three and five cases in `layout_test`, `measure_test`, `theme_test`.
 
 ### R3.40 — First widgets: label, button, checkbox and single-line text field

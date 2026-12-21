@@ -166,12 +166,12 @@ end sizes
 --- The `host` profile's sizes, for a body text line `line` pixels
 --- high as the platform measured it: WCAG 2.2's 24 pixel target (SC
 --- 2.5.8), a ring of 2 (SC 2.4.13), System 7's default ring of 3, a
---- group space of one line and a label space of a quarter line, at
+--- group space of one line, at least 2, and a label space of a quarter line, at
 --- least one pixel, a thumb no shorter than a target, reflow at 320
 --- (SC 1.4.10) and text to 200 % (SC 1.4.4).
 public host_sizes: (line: i32) -> (given: sizes) =
     given = (target_min: 24, focus_indicator: 2, default_ring: 3,
-             spacing_group: line, spacing_label: larger(line / 4, 1),
+             spacing_group: larger(line, 2), spacing_label: larger(line / 4, 1),
              scrollbar_thumb_min: 24, reflow_width: 320, text_scale_max: 200)
 end host_sizes
 
@@ -301,12 +301,14 @@ end panel_look
 
 --- Draw the parts of `seen` that are rectangles for the widget `which`
 --- in `area`: the selection's inversion, filled in the highlight; the
---- frame in the outline token, at the area or a pixel inside it when
---- pressed, and none when the widget is unframed; the default ring a
---- pixel outside the area; and the focus rule two pixels outside, so
---- a pixel of the surface parts the two.  The rings are outset and
---- change no size and no neighbour's place.  False when a command was
---- refused.
+--- frame at the area or, pressed, a pixel inside it, none when the
+--- widget is unframed, in the outline token or, on the inversion, in
+--- the text on the highlight, so that a press shows under it; the
+--- default ring a pixel outside the area; and the focus rule two
+--- pixels outside, or three beside the default ring, so that a pixel
+--- of the surface always parts the rule from what it surrounds.  The
+--- rings are outset and change no size and no neighbour's place.
+--- False when a command was refused.
 public panel_draw: (inout s: frame.session, which: ident.id, area: frame.rect,
                     seen: look) -> (drawn: bool) =
     drawn = true
@@ -315,13 +317,15 @@ public panel_draw: (inout s: frame.session, which: ident.id, area: frame.rect,
     end if
     if seen.framed then
         edge := if seen.inset then grow(area, -1) else area end if
-        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: token_outline))) and drawn
+        ink := if seen.inverted then token_highlight_text else token_outline end if
+        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: ink))) and drawn
     end if
     if seen.ring then
         drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 1), colour: token_outline))) and drawn
     end if
     if seen.rule then
-        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 2), colour: token_focus))) and drawn
+        apart := if seen.ring then 3 else 2 end if
+        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, apart), colour: token_focus))) and drawn
     end if
 end panel_draw
 

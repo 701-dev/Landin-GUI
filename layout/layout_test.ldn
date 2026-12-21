@@ -153,3 +153,27 @@ test_full_storage_refuses: (inout each: test.case) -> none =
     test.equal_u64(each, u64(nothing.first_cut), 0)
     test.equal_u64(each, u64(nothing.lines), 0)
 end test_full_storage_refuses
+
+test_large_sizes_are_reported_not_trapped: (inout each: test.case) -> none =
+    mut out: [2]slot = zeroed
+    huge: [2]size = [(width: 10, height: 10), (width: 65536, height: 65536)]
+    flat: rules = (direction: left_to_right, align: align_start, wrap: false, gap: 4, line_gap: 0)
+    beside := arrange(box(0, 0, 10, 10), flat, huge, out)
+    test.equal_u64(each, u64(beside.hidden), 1)
+    test.check(each, out[1].clipped == clip_all, "an item past the box's end is hidden")
+    test.check(each, same(out[1].area, box(14, 0, 65536, 65536)), "its area is where it would be")
+    test.equal_i64(each, i64(beside.width), 65550)
+    long: [2]size = [(width: 10, height: 10), (width: 2147483640, height: 1)]
+    wrapping: rules = (direction: left_to_right, align: align_start, wrap: true, gap: 4, line_gap: 2)
+    below := arrange(box(0, 0, 10, 30), wrapping, long, out)
+    test.equal_u64(each, u64(below.lines), 2)
+    test.check(each, out[1].clipped == clip_part, "the long item wraps and is cut")
+    test.check(each, same(out[1].visible, box(0, 12, 10, 1)), "its visible part is the box's width")
+    test.equal_i64(each, i64(below.width), 2147483640)
+    test.equal_i64(each, i64(below.height), 13)
+    --  A coordinate past i32's range is clamped, not trapped.
+    far: rules = (direction: left_to_right, align: align_start, wrap: false, gap: 0, line_gap: 0)
+    past := arrange(box(0, 0, 10, 10), far, long, out)
+    test.equal_i64(each, i64(past.width), 2147483647)
+    test.check(each, out[1].clipped == clip_all, "an item past the range is still reported hidden")
+end test_large_sizes_are_reported_not_trapped

@@ -81,10 +81,10 @@ end overflow
 --- The rectangle `area` reflected across the vertical centre line of
 --- `within`: the hook by which a layout made for left-to-right text is
 --- turned into the one for right-to-left.  Mirroring twice gives the
---- rectangle back.
+--- rectangle back.  Computed over 64 bits; a coordinate past `i32`'s
+--- range is clamped to it.
 public mirror: (area: frame.rect, within: frame.rect) -> (turned: frame.rect) =
-    turned = (x: within.x + within.width - (area.x - within.x) - area.width,
-              y: area.y, width: area.width, height: area.height)
+    turned = narrow(reflect(widen(area), widen(within)))
 end mirror
 
 --- Whether a widget draws a directional icon (an arrow, a disclosure
@@ -96,13 +96,45 @@ end mirrored
 --- The part of `area` inside `box`, with no width or height when they
 --- do not meet.
 public intersect: (area: frame.rect, box: frame.rect) -> (common: frame.rect) =
-    left := larger(area.x, box.x)
-    top := larger(area.y, box.y)
-    right := smaller(area.x + area.width, box.x + box.width)
-    bottom := smaller(area.y + area.height, box.y + box.height)
-    common = (x: left, y: top, width: larger(right - left, 0),
-              height: larger(bottom - top, 0))
+    common = narrow(meet(widen(area), widen(box)))
 end intersect
+
+--  A rectangle over 64 bits, in which `arrange` computes so that no sum
+--  of valid sizes overflows.
+span: type = struct
+    x: i64
+    y: i64
+    width: i64
+    height: i64
+end span
+
+widen: (area: frame.rect) -> (wide: span) =
+    wide = (x: i64(area.x), y: i64(area.y), width: i64(area.width),
+            height: i64(area.height))
+end widen
+
+narrow: (wide: span) -> (area: frame.rect) =
+    area = (x: clamp(wide.x), y: clamp(wide.y), width: clamp(wide.width),
+            height: clamp(wide.height))
+end narrow
+
+clamp: (value: i64) -> (held: i32) =
+    held = if value > 2147483647 then i32(2147483647) elsif value < -2147483648 then i32(-2147483648) else i32(value) end if
+end clamp
+
+reflect: (area: span, within: span) -> (turned: span) =
+    turned = (x: within.x + within.width - (area.x - within.x) - area.width,
+              y: area.y, width: area.width, height: area.height)
+end reflect
+
+meet: (area: span, box: span) -> (common: span) =
+    left := most(area.x, box.x)
+    top := most(area.y, box.y)
+    right := least(area.x + area.width, box.x + box.width)
+    bottom := least(area.y + area.height, box.y + box.height)
+    common = (x: left, y: top, width: most(right - left, 0),
+              height: most(bottom - top, 0))
+end meet
 
 --- Whether `arrange` showed every item whole and refused none.
 public fits: (seen: overflow) -> (yes: bool) =
@@ -118,33 +150,37 @@ end fits
 --- the box is aligned to its start.  For right-to-left text the whole
 --- layout is mirrored in the box.  Items past the end of `out` are
 --- refused and counted, and change nothing before them.  A negative
---- width or height is taken as zero.
+--- width or height is taken as zero.  The arithmetic is over 64 bits,
+--- so no valid sizes overflow it, and a coordinate or extent past
+--- `i32`'s range is clamped to it.
 public arrange: (box: frame.rect, how: rules, sizes: []size, out: []mut slot)
                 -> (result: overflow) =
     count := smaller_usize(lenof sizes, lenof out)
     result = (placed: u32(count), refused: u32(lenof sizes - count),
               partial: 0, hidden: 0, first_cut: no_item, lines: 0,
               width: 0, height: 0)
-    gap := larger(how.gap, 0)
-    line_gap := larger(how.line_gap, 0)
+    whole := widen(box)
+    gap := most(i64(how.gap), 0)
+    line_gap := most(i64(how.line_gap), 0)
+    mut widest := i64(0)
     mut first := usize(0)
-    mut top := i32(0)
+    mut top := i64(0)
     while first < count do
         mut last := first
-        mut run := i32(0)
-        mut tall := i32(0)
+        mut run := i64(0)
+        mut tall := i64(0)
         while last < count do
             item := measured(sizes[last])
             next := if last == first then item.width else run + gap + item.width end if
-            if how.wrap and last > first and next > box.width then
+            if how.wrap and last > first and next > whole.width then
                 break
             end if
             run = next
-            tall = larger(tall, item.height)
+            tall = most(tall, item.height)
             last = last + 1
         end while
-        room := box.width - run
-        mut at := i32(0)
+        room := whole.width - run
+        mut at := i64(0)
         if room > 0 and how.align == align_end then
             at = room
         elsif room > 0 and how.align == align_centre then
@@ -152,12 +188,13 @@ public arrange: (box: frame.rect, how: rules, sizes: []size, out: []mut slot)
         end if
         for index in first..<last do
             item := measured(sizes[index])
-            logical: frame.rect = (x: box.x + at, y: box.y + top, width: item.width,
-                                   height: item.height)
-            area := if how.direction == right_to_left then mirror(logical, box) else logical end if
-            seen := intersect(area, box)
+            logical: span = (x: whole.x + at, y: whole.y + top, width: item.width,
+                             height: item.height)
+            area := if how.direction == right_to_left then reflect(logical, whole) else logical end if
+            seen := meet(area, whole)
             mut clipped := clip_none
-            if seen.width * seen.height == 0 and item.width * item.height > 0 then
+            empty := seen.width == 0 or seen.height == 0
+            if empty and item.width > 0 and item.height > 0 then
                 clipped = clip_all
             elsif seen.width < item.width or seen.height < item.height then
                 clipped = clip_part
@@ -170,34 +207,36 @@ public arrange: (box: frame.rect, how: rules, sizes: []size, out: []mut slot)
             if clipped <> clip_none and result.first_cut == no_item then
                 result.first_cut = u32(index)
             end if
-            out[index] = (area: area, visible: seen, clipped: clipped,
-                          line: result.lines)
+            out[index] = (area: narrow(area), visible: narrow(seen),
+                          clipped: clipped, line: result.lines)
             at = at + item.width + gap
         end for
-        result.width = larger(result.width, run)
+        widest = most(widest, run)
         result.lines = result.lines + 1
         top = top + tall + line_gap
         first = last
     end while
+    result.width = clamp(widest)
     if result.lines > 0 then
-        result.height = top - line_gap
+        result.height = clamp(top - line_gap)
     end if
     if result.first_cut == no_item and result.refused > 0 then
         result.first_cut = u32(count)
     end if
 end arrange
 
-measured: (item: size) -> (taken: size) =
-    taken = (width: larger(item.width, 0), height: larger(item.height, 0))
+measured: (item: size) -> (taken: span) =
+    taken = (x: 0, y: 0, width: most(i64(item.width), 0),
+             height: most(i64(item.height), 0))
 end measured
 
-larger: (a: i32, b: i32) -> (most: i32) =
-    most = if a > b then a else b end if
-end larger
+most: (a: i64, b: i64) -> (larger: i64) =
+    larger = if a > b then a else b end if
+end most
 
-smaller: (a: i32, b: i32) -> (least: i32) =
-    least = if a < b then a else b end if
-end smaller
+least: (a: i64, b: i64) -> (smaller: i64) =
+    smaller = if a < b then a else b end if
+end least
 
 smaller_usize: (a: usize, b: usize) -> (least: usize) =
     least = if a < b then a else b end if

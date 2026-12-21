@@ -50,7 +50,7 @@ becomes a history.
 - Each item's visible part and cut, and a report of what was cut,
   hidden or refused for want of storage and of the content's extent
   ([0440], [0450]).
-- Shown by `refine test`, module `layout`, five cases.
+- Shown by `refine test`, module `layout`, six cases.
 
 ## Measuring text
 

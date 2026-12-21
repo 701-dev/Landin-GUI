@@ -213,10 +213,13 @@ sizes the caller measured ([0460]), in order, one slot of `out` each.
 Items go along a line `gap` apart, and lines down the box `line_gap`
 apart, both measured between the items' boxes. A line is as tall as its
 tallest item, and its items sit at its top. A negative width or height
-is taken as zero. A layout depends on the box, the rules and the sizes
-alone: a widget's state never moves it or its neighbours, and the rings
-a theme draws outset ([0530]) are no part of an item's size (D-117).
-Pinned by `test_lines_align_to_start_and_end` and `test_reflow`.
+is taken as zero. The arithmetic is over 64 bits, so no sizes overflow
+it, and a coordinate or extent past the range of `i32` is clamped to it.
+A layout depends on the box, the rules and the sizes alone: a widget's
+state never moves it or its neighbours, and the rings a theme draws
+outset ([0530]) are no part of an item's size (D-117). Pinned by
+`test_lines_align_to_start_and_end`, `test_reflow` and
+`test_large_sizes_are_reported_not_trapped`.
 
 [0420] Each line is aligned to its start, its end or its centre, as the
 rules' `align` says: `layout.align_start`, `layout.align_end` or
@@ -307,18 +310,18 @@ inactive component. Pinned by `test_host_contrast`, whose controls, a
 lavender highlight and grey text, fall short.
 
 [0500] A size is a token each profile sets, none a constant of the
-library: the least pointer target, the focus indicator's and the
-default ring's thickness, the space between groups and between a label
-and its own field, a scroll bar thumb's least length, the width content
-reflows down to, and the largest text scale. `theme.host_sizes(line)`
-gives the `host`'s for a measured body line: a 24 pixel target, a ring
-of 2, a default ring of 3, a group space of a line and a label space of
-a quarter line, a thumb of 24, reflow at 320 and text to 200 %.
-`theme.panel_sizes(cell, width)` gives the `panel`'s: no target and no
-dragged thumb, one pixel rings, a group space of half a glyph cell, at
-least 2, a label space of 1, reflow at the panel's width and text at
-100 %. On both a label sits nearer its field than the next group.
-Pinned by `test_sizes_are_tokens`.
+library: the least pointer target, the focus indicator's and the default
+ring's thickness, the space between groups and between a label and its
+own field, a scroll bar thumb's least length, the width content reflows
+down to, and the largest text scale. `theme.host_sizes(line)` gives the
+`host`'s for a measured body line: a 24 pixel target, a ring of 2, a
+default ring of 3, a group space of a line, at least 2, and a label
+space of a quarter line, at least 1, a thumb of 24, reflow at 320 and
+text to 200 %. `theme.panel_sizes(cell, width)` gives the `panel`'s: no
+target and no dragged thumb, one pixel rings, a group space of half a
+glyph cell, at least 2, a label space of 1, reflow at the panel's width
+and text at 100 %. On both a label sits nearer its field than the next
+group. Pinned by `test_sizes_are_tokens`.
 
 [0510] On the `panel` each state is shown by a channel of its own, and
 `theme.panel_channel` gives it: focus a one pixel rule outside the
@@ -342,12 +345,15 @@ combination at both glyph heights into a one bit canvas and finds no
 two alike, and holds a control, focus drawn as an inversion, to looking
 like selection.
 
-[0530] `theme.panel_draw` draws the parts of a look that are
-rectangles: the selection's inversion as a fill in the highlight, the
-frame in the outline token at the widget's area or, pressed, a pixel
-inside it, and none for a read-only field, the default ring a pixel
-outside the area and the focus rule two pixels outside, so a pixel of
-the surface parts it from the frame and the ring. The rings are outset
-and change no size. A command that does not fit is refused as [0140]
-says, and `panel_draw` returns false. Pinned by
-`test_rings_are_outset`.
+[0530] `theme.panel_draw` draws the parts of a look that are rectangles:
+the selection's inversion as a fill in the highlight; the frame at the
+widget's area or, pressed, a pixel inside it, and none for a read-only
+field, in the outline token, or on the inversion in the text on the
+highlight, so that a press shows under it; the default ring a pixel
+outside the area; and the focus rule two pixels outside, or three beside
+the default ring, so that a pixel of the surface always parts the rule
+from the frame and the ring. The rings are outset and change no size. A
+command that does not fit is refused as [0140] says, and `panel_draw`
+returns false. Pinned by `test_rings_are_outset`, which reads the pixels
+of a focused widget and of a focused default one, and shows a selected
+widget's press.
