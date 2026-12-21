@@ -16,4 +16,4 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Owed
 
-(none)
+- Record Jan's verbatim answer to `Q-112` (`Keep indigo, we'll do customizable tokens later`) in `roadmap/questions/Q-112.md` (and `check.py --generate`) — fold into R3.40 or a tiny `--work` item once R3.20 lands.
