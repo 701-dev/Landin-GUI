@@ -184,7 +184,8 @@ steer: (inout s: session, events: []event) -> none =
                 end if
             end
             turn(steps): begin
-                mut left := i32(steps)
+                --  The input method owns the input while it composes.
+                mut left := if s.composing then 0 else i32(steps) end if
                 while left > 0 do
                     navigate(s, act_next, index)
                     left = left - 1

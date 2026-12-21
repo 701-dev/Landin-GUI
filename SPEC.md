@@ -256,7 +256,8 @@ of the first binding that matches, unless a composition is open
 ([0700]); a text event takes `text`, delivered to the focused widget
 ([0700]); a pointer event takes none; an
 encoder's `turn` of n steps takes n `next` when n is positive and n
-`previous` when it is negative. A long press is the platform's to
+`previous` when it is negative, and none while a composition is
+open. A long press is the platform's to
 recognise, as a key of its own. The actions are taken in the order of
 the events when the frame starts, over the widgets the last frame
 declared and before the arena is reset (D-106), so that the widgets of
@@ -673,7 +674,8 @@ That widget, while its composition was open when a frame started, is
 the frame's `frame.composer`; no other field holds a composition in
 that frame.
 While it is
-open, key events take no action ([0310]): Enter, Escape and the rest
+open, key events and an encoder's turns take no action ([0310]):
+Enter, Escape and the rest
 belong to the input method, not to focus, a field's submission, a
 default button or a modal. Pinned by
 `test_keys_wait_for_the_input_method` in `frame/focus_test.ldn`,

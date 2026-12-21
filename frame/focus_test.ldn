@@ -602,6 +602,7 @@ composed: [3]event = [(kind: preedit(text: "ka", caret: 2)),
                       (kind: key(code: backspace_key, pressed: true)),
                       (kind: key(code: tab_key, pressed: true))]
 held_open: [1]event = [(kind: key(code: tab_key, pressed: true))]
+turn_while_open: [2]event = [(kind: preedit(text: "ka", caret: 2)), (kind: turn(steps: 1))]
 opened: [1]event = [(kind: preedit(text: "ka", caret: 2))]
 committed: [3]event = [(kind: commit(text: "x")), (kind: key(code: tab_key, pressed: false)),
                        (kind: key(code: tab_key, pressed: true))]
@@ -651,6 +652,8 @@ test_keys_wait_for_the_input_method: (inout each: test.case) -> none =
     test.check(each, focused(s) == named("name"), "Tab did not move focus")
     fields(s, held_open, 4)
     test.check(each, focused(s) == named("name"), "nor in the next frame")
+    fields(s, turn_while_open, 4)
+    test.check(each, focused(s) == named("name"), "nor does an encoder's turn")
     --  A commit closes it, and the keys after it act.
     fields(s, committed, 5)
     test.check(each, not composing(s), "the commit closed the composition")
