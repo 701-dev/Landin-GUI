@@ -411,3 +411,122 @@ tested, platform-independent headless core and a first form, ready for
 the platform layers of R4.
 
 Claimed: 2026-12-21
+
+## R4 — Rendering and the first live hosts
+
+Turn the frame's drawing list (D-14) into pixels and put the first form
+in front of a person. A contract for the list that any backend can
+replay comes first, then two software renderers over caller storage,
+then a live host on macOS (D-56) and one in the browser (D-36), each
+running R3.40's form with the platform's text, accessibility and input
+methods. Released Landin lacks a window provider, a graphics module,
+framework linking and wasm32 imports; Q-132 and Q-133 decide whether
+the items that need them wait, and the headless items go on meanwhile.
+
+### R4.10 — A backend-agnostic drawing contract, clipping, damage and strips
+
+Status: planned
+Depends on: R3.40
+Review: required
+
+Specify in `SPEC.md` and implement the drawing list as a contract that a
+CPU rasterizer, a graphics processor and a vector capture (an SVG or PDF
+screenshot) can each replay without losing what the frame meant. Text
+stays a semantic run, its bytes, face, direction and box, never glyphs
+or pixels, so a vector capture keeps selectable text and each platform
+shapes it (D-8). Add strokes, lines and outlines with a width, and clips
+that nest within a bound and are refused past it. Coordinates are
+logical, with one scale per frame, whole or fractional (D-10), applied
+by the backend, and rounding to device pixels is the backend's, by a
+stated rule. Over the contract, implement clipping of each command to
+its clip and the viewport; damage, the bounded set of rectangles where
+two frames' lists differ, matched by widget id (D-7), the whole viewport
+when the set does not fit; and strip slicing, the commands that touch a
+band of rows, in order. The design input's "Layout and appearance" and
+"Overflow and truncation" bear on it.
+Exit evidence: `SPEC.md` rules and headless tests, passing under
+`scripts/refine test`, that pin a list replayed at scales 1, 1.5 and 2
+with its text still runs, nested clips and their refusal, damage between
+two frames of R3.40's form (a focus move, a typed letter, an unchanged
+frame giving none, an overflowing set giving the viewport), and the
+strips of a 128 by 64 frame whose commands joined are the frame's.
+
+### R4.20 — Software renderers: a one-bit panel in strips and RGBA over caller storage
+
+Status: blocked
+Blocked because: Q-133 decides whether the library rasterizes the list itself before Landin ships a graphics module.
+Depends on: R4.10
+
+Implement two renderers of R4.10's contract into storage the caller
+gives: one bit per pixel for the `panel`, in strips of caller-chosen
+height, drawing only the strips that R4.10's damage touches; and 32-bit
+RGBA for the `host`, at whole and fractional scales with coverage on
+the edges of strokes. Each draws fills, strokes and clips itself and
+hands every text run, with its clip and the scale, to a painter the
+caller supplies: on a host the platform's text system draws into the
+same storage (D-8), on the panel a precomputed glyph set, and in the
+tests a stub that marks the run's box. What does not fit the storage
+is refused, as everywhere. The design input's "The panel's 1-bit state
+table" and "A note for Landin's glyph sets" bear on it.
+Exit evidence: headless tests under `scripts/refine test` that render
+R3.40's form under both themes and compare captures with references in
+the tree; a 128 by 64 frame rendered whole in 1,024 bytes and again in
+strips, equal pixel for pixel; a frame after a focus move redrawing only
+the strips its damage touches and equal to a full render; the RGBA
+renderer at scales 1 and 2 against references, with pixels outside a
+clip untouched; and storage one byte short refused.
+
+### R4.30 — A live macOS host over AppKit, CoreText and VoiceOver
+
+Status: blocked
+Blocked because: Q-132 decides whether a host opens its window before Landin ships a window provider and framework linking (D-12, Q-53).
+Depends on: R4.20
+
+Run R3.40's form in a window on macOS, in Landin alone (D-56), with
+AppKit owning the loop (D-13) and the library stepping a frame in the
+methods AppKit calls. R4.20's RGBA renderer draws the list into the
+window's image at the screen's scale, and CoreText is its text painter
+and the caller's measure, which places carets and moves them in text of
+both directions (SR-124). The accessibility snapshot becomes
+NSAccessibility elements with roles, names, values and states, kept in
+step by the changes between snapshots, with announcements (SR-94); keys
+reach the core's focus and navigation (D-11); NSTextInputClient carries
+composition to the field and the caret's rectangle back. The design
+input's "Accessibility within a budget" and "Input methods and
+bidirectional text" bear on it.
+Exit evidence: the host's package and its build under the library, on
+the maintainer's Mac, naming no file of C or Objective-C (D-56's pin); a
+check run there, on an unlocked session, that drives the form by keys
+alone, reads its roles, names and states from another process through
+`AXUIElement` and with VoiceOver, composes Japanese and a dead key in the
+field, and places the caret in mixed-direction text, each step recorded
+in an input under `roadmap/inputs/`.
+
+### R4.40 — A live browser host on a wasm32 canvas with a parallel tree
+
+Status: blocked
+Blocked because: Q-132 decides whether a host is built before Landin ships wasm32 imports and exports (D-12, Q-32).
+Depends on: R4.10
+
+Run R3.40's form in the browser as D-36 says: the core compiled for
+wasm32 on the page's thread, the frame's list replayed on a canvas
+hidden from accessibility, text runs drawn by the browser's text at the
+direction it resolves, a parallel tree of elements over each widget's
+box carrying role, name and state and taking pointer and keys, and a
+real `input` over the focused field, from whose layout the caret and hit
+testing come (SR-124 as the browser has it). Focus moves by the core,
+and the host focuses the element of the node the core names. The size of
+what is loaded is measured and stated. The design input's "Accessibility
+within a budget" and "Input methods and bidirectional text" bear on it.
+Exit evidence: the host under the library with the commands that build
+and serve it; a check in headless Chromium that reads the parallel
+tree's roles and names and the canvas's commands from one frame (D-36's
+pin), drives the form by keys alone and composes in the field; and the
+form read by one real screen reader and composed in by one real input
+method, each step recorded in an input under `roadmap/inputs/` (SR-34).
+
+### R4 gate
+
+Claimed when all four items are complete: one drawing list then reaches
+pixels on a panel and a host and stands in front of a person in a macOS
+window and a browser, read by each platform's accessibility.
