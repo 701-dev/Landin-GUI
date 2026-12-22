@@ -175,8 +175,11 @@ gap and no overlap; a point is mapped by its coordinates; and a stroke's
 width rounds as a coordinate does and is never less than a pixel
 (`display.edge`, `device`, `device_point` and `thickness`). Device
 geometry is over 64 bits, `display.span` and `display.spot`, since a
-scale takes a logical coordinate past what 32 bits name; the clip a
-backend is given is inside its window and always fits 32. At a scale
+scale takes a logical coordinate past what 32 bits name: the viewport
+in pixels, `display.whole`, the windows and bands a backend draws and
+the clips it is given are all spans, and nothing is cropped to 32 bits.
+`display.narrow` holds a span's origin and size each to 32 bits, which
+keeps exactly any rectangle cut by one of 32 bits. At a scale
 with a term of zero every coordinate maps to zero, so the viewport and
 every band have no pixels. At 3/2 the
 rectangle (0, 0, 1, 1) is (0, 0, 2, 2) in pixels and (1, 0, 1, 1) is
@@ -191,8 +194,8 @@ Pinned by `test_coordinates_round_by_edges`, `test_geometry_at_the_limits` and
 cut by its clip and the viewport: a fill's or an outline's area, a
 line's pen swept from its start to its stop (the box of its two points
 widened by its width to the right and down), or a run's clip, the
-viewport for a run with no clip; the cut is made over 64 bits before the
-result is held to 32. A backend
+viewport for a run with no clip; the cut is made over 64 bits and the
+result, inside the viewport, is held to 32 by its origin and size. A backend
 marks no pixel outside the device image of what the command shows, cut
 by the window it draws, `display.marks`, which is the clip `replay`
 gives the painter with each command; a command that marks nothing there
@@ -211,7 +214,7 @@ give every command the frame shows. Pinned by
 `test_strips_of_a_panel_frame` in `widget/picture_test.ldn`, over the
 form ([0730]) on a 128 by 64 panel in eight strips of eight rows.
 
-[0860] Damage (D-149). `display.damage(before, after, out)` is where two
+[0860] Damage (D-149). `display.damage(before, after, out, partners)` is where two
 pictures differ, in logical units inside the viewport, as at most
 `lenof out` rectangles that neither meet nor touch. Each widget's
 commands in `after` are matched in order with the same commands it drew
@@ -220,8 +223,8 @@ than where they lie in the lettering (D-7), each to the first such
 command after the last one matched, into `partners`, the caller's
 storage of a position for each command of `after`; what a command
 matched in neither picture shows is damaged, and the time this takes
-grows with the product of the lists' lengths. Two equal pictures give no
-damage. When the matched commands stand in another order across
+grows at most with the square of the longer list's length. Two equal
+pictures give no damage when `partners` has room. When the matched commands stand in another order across
 widgets, when the viewports or the scales differ, or when the
 rectangles do not fit in `out` or the match in `partners`, the damage is
 the whole viewport, `whole` is true and it is

@@ -23,25 +23,25 @@ count_call: (state: ptr mut u8) -> none =
     state.val = state.val + 1
 end count_call
 
-count_fill: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+count_fill: (state: ptr mut u8, which: ident.id, area: span, clip: span,
              colour: frame.token) -> (done: bool) =
     count_call(state)
     done = true
 end count_fill
 
-count_outline: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+count_outline: (state: ptr mut u8, which: ident.id, area: span, clip: span,
                 colour: frame.token, width: i64) -> (done: bool) =
     count_call(state)
     done = true
 end count_outline
 
 count_line: (state: ptr mut u8, which: ident.id, start: spot, stop: spot,
-             clip: frame.rect, colour: frame.token, width: i64) -> (done: bool) =
+             clip: span, colour: frame.token, width: i64) -> (done: bool) =
     count_call(state)
     done = true
 end count_line
 
-count_text: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+count_text: (state: ptr mut u8, which: ident.id, area: span, clip: span,
              colour: frame.token, face: u16, right_to_left: bool, bytes: []u8, k: scale)
             -> (done: bool) =
     count_call(state)
@@ -100,11 +100,11 @@ test_commands_are_clipped_to_their_clip_and_the_viewport: (inout each: test.case
     --  At 2 the clip a backend is given is the device image of what the
     --  command shows.
     q: picture = (commands: list[0..<lenof list], letters: letters[0..<lenof letters], viewport: view, scale: by(2, 1))
-    test.check(each, same_rect(marks(q, 1, whole(q)), box(20, 20, 40, 40)), "the outline marks its clip, doubled")
-    test.check(each, same_rect(marks(q, 0, box(0, 0, 200, 8)), box(0, 0, 40, 8)), "cut by the window")
+    test.check(each, same_rect(narrow(marks(q, 1, whole(q))), box(20, 20, 40, 40)), "the outline marks its clip, doubled")
+    test.check(each, same_rect(narrow(marks(q, 0, wide(box(0, 0, 200, 8)))), box(0, 0, 40, 8)), "cut by the window")
     --  A strip: the commands that reach rows 24 to 31 of the device.
     window := band(q, 24, 8)
-    test.check(each, same_rect(window, box(0, 24, 200, 8)), "a band is the device's rows across the viewport")
+    test.check(each, same_rect(narrow(window), box(0, 24, 200, 8)), "a band is the device's rows across the viewport")
     first := next(q, 0, window)
     test.check(each, first.found and first.index == 0, "the fill reaches it")
     second := next(q, first.index + 1, window)
@@ -116,7 +116,7 @@ test_commands_are_clipped_to_their_clip_and_the_viewport: (inout each: test.case
     --  A scale with a term of zero is refused.
     calls = 0
     bad: picture = (commands: list[0..<lenof list], letters: letters[0..<lenof letters], viewport: view, scale: by(1, 0))
-    refused := replay(bad, box(0, 0, 100, 50), counting(addr calls))
+    refused := replay(bad, wide(box(0, 0, 100, 50)), counting(addr calls))
     test.check(each, refused.refused and refused.painted == 0 and calls == 0, "nothing is painted at a scale of no size")
 end test_commands_are_clipped_to_their_clip_and_the_viewport
 
@@ -241,20 +241,20 @@ test_geometry_at_the_limits: (inout each: test.case) -> none =
     list: [1]frame.command = [fill_of(ok, box(0, 0, 10, 10), 1)]
     none_letters: [0]u8 = zeroed
     bad: picture = (commands: list[0..<1], letters: none_letters[0..<0], viewport: small, scale: by(1, 0))
-    test.check(each, empty(whole(bad)) and empty(band(bad, 0, 8)), "the viewport of no scale has no pixels")
+    test.check(each, void(whole(bad)) and void(band(bad, 0, 8)), "the viewport of no scale has no pixels")
     mut calls: u8 = 0
     refused := replay(bad, whole(bad), counting(addr calls))
     test.check(each, refused.refused and calls == 0, "and the whole frame is refused")
     strip := replay(bad, band(bad, 0, 8), counting(addr calls))
     test.check(each, strip.refused and calls == 0, "and a strip")
-    test.check(each, not touches(bad, 0, small), "nothing touches a window")
+    test.check(each, not touches(bad, 0, wide(small)), "nothing touches a window")
     --  A fill whose pixels are past 32 bits at 2 is still painted, its
     --  area over 64 bits and its clip the small window it shows in.
     huge: [1]frame.command = [fill_of(ok, box(-600000000, 0, 1200000000, 10), 1)]
     two: picture = (commands: huge[0..<1], letters: none_letters[0..<0], viewport: small, scale: by(2, 1))
     pixels := device(wide(box(-600000000, 0, 1200000000, 10)), by(2, 1))
     test.check(each, pixels.x == -1200000000 and pixels.width == 2400000000, "its device area needs 64 bits")
-    test.check(each, same_rect(marks(two, 0, whole(two)), box(0, 0, 200, 20)), "its clip is what it shows")
+    test.check(each, same_rect(narrow(marks(two, 0, whole(two))), box(0, 0, 200, 20)), "its clip is what it shows")
     calls = 0
     painted := replay(two, whole(two), counting(addr calls))
     test.check(each, painted.painted == 1 and calls == 1, "and it is painted")
@@ -284,4 +284,31 @@ test_geometry_at_the_limits: (inout each: test.case) -> none =
     mut few: [0]usize = zeroed
     short := damage(without, with_line, out, few)
     test.check(each, short.whole and same_rect(out[0], view), "too little room for the match is the whole viewport")
+    --  A rectangle whose end is past 32 bits keeps its size: at 1/2 its
+    --  one device pixel is shown, painted and damaged.
+    corner := box(2147483647, 0, 2, 2)
+    last: [1]frame.command = [fill_of(ok, corner, 1)]
+    halved: picture = (commands: last[0..<1], letters: none_letters[0..<0], viewport: corner, scale: by(1, 2))
+    seen := whole(halved)
+    test.check(each, seen.x == 1073741824 and seen.width == 1 and seen.height == 1, "the viewport is one pixel")
+    test.check(each, same_rect(shown(last[0], corner), corner), "the fill shows whole")
+    test.check(each, not void(marks(halved, 0, seen)), "and marks its pixel")
+    calls = 0
+    corner_painted := replay(halved, seen, counting(addr calls))
+    test.check(each, corner_painted.painted == 1, "and is painted")
+    empty_corner: picture = (commands: last[0..<0], letters: none_letters[0..<0], viewport: corner, scale: by(1, 2))
+    added_corner := damage(empty_corner, halved, out, partners)
+    test.check(each, added_corner.count == 1 and same_rect(out[0], corner), "and damaged")
+    --  A viewport whose device image is wider than 32 bits name is not
+    --  cropped: a fill near its right end is replayed whole and in a
+    --  band.
+    broad := box(-600000000, 0, 1200000000, 10)
+    near_end: [1]frame.command = [fill_of(ok, box(500000000, 0, 1, 1), 1)]
+    wide_picture: picture = (commands: near_end[0..<1], letters: none_letters[0..<0], viewport: broad, scale: by(2, 1))
+    broad_pixels := whole(wide_picture)
+    test.check(each, broad_pixels.width == 2400000000, "the device viewport is as wide as it is")
+    calls = 0
+    broad_painted := replay(wide_picture, whole(wide_picture), counting(addr calls))
+    test.check(each, broad_painted.painted == 1, "the fill near its end is painted")
+    test.check(each, touches(wide_picture, 0, band(wide_picture, 0, 8)), "and is in the first band")
 end test_geometry_at_the_limits

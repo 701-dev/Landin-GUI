@@ -140,16 +140,22 @@ cut: (area: span, box: frame.rect) -> (common: span) =
     common = (x: left, y: top, width: max64(right - left, 0), height: max64(bottom - top, 0))
 end cut
 
---  A rectangle over 64 bits as one of 32, each edge held to what 32
---  bits name.  One cut by a rectangle of 32 bits is exact.
-narrow: (area: span) -> (held: frame.rect) =
-    left := clamp(area.x)
-    top := clamp(area.y)
-    right := clamp(area.x + max64(area.width, 0))
-    bottom := clamp(area.y + max64(area.height, 0))
-    held = (x: left, y: top, width: clamp(i64(right) - i64(left)),
-            height: clamp(i64(bottom) - i64(top)))
+--- A rectangle over 64 bits as one of 32, its origin and its size each
+--- held to what 32 bits name.  A rectangle cut by one of 32 bits has an
+--- origin and a size that fit, and is kept exactly.
+public narrow: (area: span) -> (held: frame.rect) =
+    held = (x: clamp(area.x), y: clamp(area.y), width: clamp(max64(area.width, 0)),
+            height: clamp(max64(area.height, 0)))
 end narrow
+
+--  The part of `area` inside `box`, both over 64 bits.
+cut_wide: (area: span, box: span) -> (common: span) =
+    left := max64(area.x, box.x)
+    top := max64(area.y, box.y)
+    right := min64(area.x + area.width, box.x + box.width)
+    bottom := min64(area.y + area.height, box.y + box.height)
+    common = (x: left, y: top, width: max64(right - left, 0), height: max64(bottom - top, 0))
+end cut_wide
 
 floor_divide: (value: i64, by: i64) -> (quotient: i64) =
     quotient = value / by
@@ -200,15 +206,20 @@ public empty: (area: frame.rect) -> (yes: bool) =
     yes = area.width <= 0 or area.height <= 0
 end empty
 
---- The picture's viewport in device pixels, held to what 32 bits name;
---- empty at a scale with a term of zero.
-public whole: (p: picture) -> (pixels: frame.rect) =
-    pixels = narrow(device(wide(p.viewport), p.scale))
+--- Whether a rectangle over 64 bits has no area.
+public void: (area: span) -> (yes: bool) =
+    yes = area.width <= 0 or area.height <= 0
+end void
+
+--- The picture's viewport in device pixels; empty at a scale with a
+--- term of zero.
+public whole: (p: picture) -> (pixels: span) =
+    pixels = device(wide(p.viewport), p.scale)
 end whole
 
 --- The band of device rows from `top`, `height` rows high, across the
 --- whole viewport: a strip of a display drawn a band at a time.
-public band: (p: picture, top: i32, height: i32) -> (pixels: frame.rect) =
+public band: (p: picture, top: i64, height: i64) -> (pixels: span) =
     seen := whole(p)
     pixels = (x: seen.x, y: top, width: seen.width, height: height)
 end band
@@ -217,19 +228,19 @@ end band
 --- the device image of what it shows in the viewport, cut by `window`.
 --- A backend marks no pixel outside it.  Empty at a scale with a term of
 --- zero.
-public marks: (p: picture, index: usize, window: frame.rect) -> (pixels: frame.rect) =
-    pixels = narrow(cut(device(wide(shown(p.commands[index], p.viewport)), p.scale), window))
+public marks: (p: picture, index: usize, window: span) -> (pixels: span) =
+    pixels = cut_wide(device(wide(shown(p.commands[index], p.viewport)), p.scale), window)
 end marks
 
 --- Whether the command at `index` marks a pixel inside `window`.
-public touches: (p: picture, index: usize, window: frame.rect) -> (yes: bool) =
-    yes = valid(p.scale) and not empty(marks(p, index, window))
+public touches: (p: picture, index: usize, window: span) -> (yes: bool) =
+    yes = valid(p.scale) and not void(marks(p, index, window))
 end touches
 
 --- The first command at or after `after` that marks a pixel inside
 --- `window`, in the order of the list: a strip's commands, one after
 --- the other, with no storage.
-public next: (p: picture, after: usize, window: frame.rect) -> (index: usize, found: bool) =
+public next: (p: picture, after: usize, window: span) -> (index: usize, found: bool) =
     index = after
     found = false
     while index < lenof p.commands do
@@ -243,7 +254,7 @@ end next
 
 --- A backend's drawing functions, each given `state` back and the
 --- widget that drew the command, in device pixels over 64 bits, with
---- `clip` the pixels it may mark (`marks`), which 32 bits always name.
+--- `clip` the pixels it may mark (`marks`).
 --- `fill` paints `area`.  `outline` strokes `width` pixels along the
 --- inside of `area`.  `line` moves a square pen `width` pixels on a side,
 --- its top left corner from `start` to `stop`.  `text` sets the run
@@ -251,13 +262,13 @@ end next
 --- the platform in the base direction `right_to_left` says, its pen's
 --- box `area`.
 public painter: type = struct
-    fill: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+    fill: (state: ptr mut u8, which: ident.id, area: span, clip: span,
            colour: frame.token) -> (done: bool)
-    outline: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+    outline: (state: ptr mut u8, which: ident.id, area: span, clip: span,
               colour: frame.token, width: i64) -> (done: bool)
-    line: (state: ptr mut u8, which: ident.id, start: spot, stop: spot, clip: frame.rect,
+    line: (state: ptr mut u8, which: ident.id, start: spot, stop: spot, clip: span,
            colour: frame.token, width: i64) -> (done: bool)
-    text: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+    text: (state: ptr mut u8, which: ident.id, area: span, clip: span,
            colour: frame.token, face: u16, right_to_left: bool, bytes: []u8,
            k: scale) -> (done: bool)
     state: ptr mut u8
@@ -269,7 +280,7 @@ end painter
 --- as the window replays the frame; a band replays a strip.  `painted`
 --- counts the commands given to the painter; nothing is painted, and
 --- `refused` is true, for a scale with a term of zero.
-public replay: (p: picture, window: frame.rect, paint: painter)
+public replay: (p: picture, window: span, paint: painter)
                -> (painted: usize, refused: bool) =
     painted = 0
     refused = not valid(p.scale)
@@ -279,7 +290,7 @@ public replay: (p: picture, window: frame.rect, paint: painter)
     k := p.scale
     for item, index in p.commands do
         clip := marks(p, index, window)
-        if not empty(clip) then
+        if not void(clip) then
             match item.kind
                 frame.fill(area, colour): begin
                     _ = paint.fill(paint.state, item.widget, device(wide(area), k), clip, colour)
@@ -319,8 +330,9 @@ public unmatched: usize = 0xffffffffffffffff
 --- viewports or the scales differ, or when the rectangles do not fit in
 --- `out` or the match in `partners`, the damage is the whole viewport:
 --- `whole` is true and it is `out[0]`, or `count` is zero when `out` has
---- no room at all.  Two equal frames give none.  The time it takes grows
---- with the product of the lists' lengths.
+--- no room at all.  Two equal frames give none when `partners` has room.
+--- The time it takes grows at most with the square of the longer list's
+--- length.
 public damage: (before: picture, after: picture, out: []mut frame.rect,
                 partners: []mut usize) -> (count: usize, whole: bool) =
     count = 0

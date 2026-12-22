@@ -20,7 +20,7 @@ call: type = struct
     kind: u8
     which: ident.id
     area: display.span
-    clip: frame.rect
+    clip: display.span
     width: i64
     face: u16
     right_to_left: bool
@@ -46,18 +46,18 @@ note: (state: ptr mut u8, made: call) -> none =
     r.val.count = r.val.count + 1
 end note
 
-blank_call: (kind: u8, which: ident.id, area: display.span, clip: frame.rect) -> (made: call) =
+blank_call: (kind: u8, which: ident.id, area: display.span, clip: display.span) -> (made: call) =
     made = (kind: kind, which: which, area: area, clip: clip, width: 0, face: 0,
             right_to_left: false, at: 0, length: 0, numerator: 0, denominator: 0)
 end blank_call
 
-record_fill: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
+record_fill: (state: ptr mut u8, which: ident.id, area: display.span, clip: display.span,
               colour: frame.token) -> (done: bool) =
     note(state, blank_call(1, which, area, clip))
     done = true
 end record_fill
 
-record_outline: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
+record_outline: (state: ptr mut u8, which: ident.id, area: display.span, clip: display.span,
                  colour: frame.token, width: i64) -> (done: bool) =
     mut made := blank_call(2, which, area, clip)
     made.width = width
@@ -66,14 +66,14 @@ record_outline: (state: ptr mut u8, which: ident.id, area: display.span, clip: f
 end record_outline
 
 record_line: (state: ptr mut u8, which: ident.id, start: display.spot, stop: display.spot,
-              clip: frame.rect, colour: frame.token, width: i64) -> (done: bool) =
+              clip: display.span, colour: frame.token, width: i64) -> (done: bool) =
     mut made := blank_call(3, which, (x: start.x, y: start.y, width: stop.x - start.x, height: stop.y - start.y), clip)
     made.width = width
     note(state, made)
     done = true
 end record_line
 
-record_text: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
+record_text: (state: ptr mut u8, which: ident.id, area: display.span, clip: display.span,
               colour: frame.token, face: u16, right_to_left: bool, bytes: []u8,
               k: display.scale) -> (done: bool) =
     r: ptr mut recorder = ptr(usize(state))
@@ -108,6 +108,13 @@ narrowed: (area: display.span) -> (held: frame.rect) =
     held = (x: i32(area.x), y: i32(area.y), width: i32(area.width), height: i32(area.height))
 end narrowed
 
+--  Whether `inner` lies inside `outer`, over 64 bits.
+within_span: (inner: display.span, outer: display.span) -> (yes: bool) =
+    yes = inner.x >= outer.x and inner.y >= outer.y and
+          inner.x + inner.width <= outer.x + outer.width and
+          inner.y + inner.height <= outer.y + outer.height
+end within_span
+
 --  Whether `inner` lies inside `outer`.
 within: (inner: frame.rect, outer: frame.rect) -> (yes: bool) =
     yes = inner.x >= outer.x and inner.y >= outer.y and
@@ -137,7 +144,7 @@ replayed_at: (inout each: test.case, p: display.picture, k: display.scale, rtl: 
     for item, index in p.commands do
         made := r.calls[index]
         test.check(each, made.which == item.widget, "each call keeps its widget, in order")
-        test.check(each, within(made.clip, display.whole(q)), "and is clipped to the viewport")
+        test.check(each, within_span(made.clip, display.whole(q)), "and is clipped to the viewport")
         match item.kind
             frame.fill(area, colour): test.check(each, made.kind == 1 and same_span(made.area, display.device(display.wide(area), k)), "a fill is mapped by its edges")
             frame.outline(area, colour, width): test.check(each, made.kind == 2 and same_span(made.area, display.device(display.wide(area), k)) and made.width == display.thickness(width, k), "an outline by its edges and its width")
@@ -304,7 +311,7 @@ test_strips_of_a_panel_frame: (inout each: test.case) -> none =
     form(s, st, view, panel_down, 1, true, e, kept, out)
     form(s, st, view, keypad_ada, 2, true, e, kept, out)
     p := display.of(s, view, display.by(1, 1))
-    test.check(each, same(display.whole(p), view), "the panel's pixels are its units")
+    test.check(each, same(display.narrow(display.whole(p)), view), "the panel's pixels are its units")
     count := lenof p.commands
     test.check(each, count > 8, "the frame has commands")
     --  Eight strips of eight rows.  Each strip's commands come in the
@@ -314,14 +321,14 @@ test_strips_of_a_panel_frame: (inout each: test.case) -> none =
     mut joined: [48]bool = zeroed
     mut last: usize = 0
     for strip in usize(0)..<8 do
-        window := display.band(p, i32(strip) * 8, 8)
-        test.check(each, same(window, (x: 0, y: i32(strip) * 8, width: 128, height: 8)), "a band is a strip of rows")
+        window := display.band(p, i64(strip) * 8, 8)
+        test.check(each, same(display.narrow(window), (x: 0, y: i32(strip) * 8, width: 128, height: 8)), "a band is a strip of rows")
         mut first := true
         mut found := display.next(p, 0, window)
         while found.found do
             test.check(each, first or found.index > last, "in the order of the list")
             area := display.shown(p.commands[found.index], view)
-            test.check(each, overlap(area, window), "each touching the strip")
+            test.check(each, overlap(area, display.narrow(window)), "each touching the strip")
             joined[found.index] = true
             last = found.index
             first = false
@@ -329,7 +336,7 @@ test_strips_of_a_panel_frame: (inout each: test.case) -> none =
         end while
         for index in usize(0)..<count do
             area := display.shown(p.commands[index], view)
-            test.check(each, display.touches(p, index, window) == overlap(area, window), "a command is in the strips its rows reach")
+            test.check(each, display.touches(p, index, window) == overlap(area, display.narrow(window)), "a command is in the strips its rows reach")
         end for
         --  Replayed, a strip gives each command clipped to its rows.
         mut r: recorder = zeroed
@@ -342,7 +349,7 @@ test_strips_of_a_panel_frame: (inout each: test.case) -> none =
         end for
         test.equal_u64(each, u64(replayed.painted), u64(expected))
         for index in usize(0)..<r.count do
-            test.check(each, within(r.calls[index].clip, window), "a strip's calls are clipped to its rows")
+            test.check(each, within_span(r.calls[index].clip, window), "a strip's calls are clipped to its rows")
         end for
     end for
     for index in usize(0)..<count do
