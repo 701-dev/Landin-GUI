@@ -1,0 +1,70 @@
+{
+  "name": "R4.10",
+  "kind": "item",
+  "worktree": "/home/jan/src/Landin-GUI-r4-10",
+  "branch": "r4-10",
+  "base": "846cfd5dc0ee85a9d9d985de4ab796de1d2ff1ba",
+  "started": "2026-12-22T06:48Z",
+  "reserved": {
+    "decision": [
+      146,
+      155
+    ],
+    "row": [
+      144,
+      153
+    ],
+    "question": [
+      142,
+      151
+    ]
+  },
+  "gates": [
+    {
+      "commit": "fe9c2f828ebb69c38f977a96611aaa19c1bf9a9f",
+      "tree": "911ca00c970c7c9c423b8586f3d4fb3bf6e67f1e",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/R4.10/runs/gate-fe9c2f828ebb-1.log",
+      "at": "2026-12-22T07:17Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "reviews": [
+    {
+      "commit": "0aac909ebe1bee426cb561ffc4959c317e25935c",
+      "change": "7a56afcc850bf3efdc48086127bd794cbf7f0152",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R4.10/reviews/1.md",
+      "at": "2026-12-22T07:07Z"
+    },
+    {
+      "commit": "f36aa49c4ee6de2d67d2480491b43b1b1bfc1562",
+      "change": "bc9b5a3837c7a4cfd7ccf38745dd137331f1852c",
+      "passed": false,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R4.10/reviews/2.md",
+      "at": "2026-12-22T07:13Z"
+    },
+    {
+      "commit": "fe9c2f828ebb69c38f977a96611aaa19c1bf9a9f",
+      "change": "bae066b83a9f35f3f82c699a620bc4e8f37f9c6c",
+      "passed": true,
+      "by": "codex-gpt-6.3-astra",
+      "findings": "/home/jan/src/Landin-GUI/.git/items/done/R4.10/reviews/3.md",
+      "at": "2026-12-22T07:15Z"
+    }
+  ],
+  "promoted": {
+    "commit": "fe9c2f828ebb69c38f977a96611aaa19c1bf9a9f",
+    "via": "R4.10",
+    "at": "2026-12-22T07:17Z"
+  }
+}
