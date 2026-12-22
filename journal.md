@@ -1,0 +1,8 @@
+- 2026-12-22T16:13Z started from fe9c2f828ebb in /home/jan/src/Landin-GUI-record-q132-q133
+- 2026-12-22T16:15Z Recorded Q-132 and Q-133 answers verbatim, dated 2026-12-22. No new decision: both answers apply D-12 (the library uses Landin's library for drawing and its window provider), so they are not a new rule.
+- 2026-12-22T16:15Z R4.20's body said each renderer draws fills, strokes and clips itself, which Q-133's answer (option 2) contradicts; reworded that one sentence to Landin's graphics module and its one-bit strips. Exit evidence left as written.
+- 2026-12-22T16:15Z Q-133's answer asks whether Landin plans it for R33: Landin's ROADMAP at 46d44b3d4 has R33.150 Graphics complete (core/graphics, RGBA8 and strips) but unreleased in refine 0.2.15, R33.345 small displays planned, R33.340 windows planned.
+- 2026-12-22T16:15Z Friction: python3 is not on PATH in this shell; scripts/py serves for check.py and item.py, but AGENTS.md's command list leads with python3.
+- 2026-12-22T16:16Z gate passed on a09e7ab1cc68, log /home/jan/src/Landin-GUI/.git/items/record-q132-q133/runs/gate-a09e7ab1cc68-1.log
+- 2026-12-22T16:16Z promoted to main at a09e7ab1cc68 via record-q132-q133
+- 2026-12-22T16:17Z finished: worktree and branch removed
