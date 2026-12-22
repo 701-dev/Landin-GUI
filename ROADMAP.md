@@ -420,8 +420,9 @@ replay comes first, then two software renderers over caller storage,
 then a live host on macOS (D-56) and one in the browser (D-36), each
 running R3.40's form with the platform's text, accessibility and input
 methods. Released Landin lacks a window provider, a graphics module,
-framework linking and wasm32 imports; Q-132 and Q-133 decide whether
-the items that need them wait, and the headless items go on meanwhile.
+framework linking and wasm32 imports; the items that need them wait
+for a Landin release that has them (Q-132, Q-133), and the headless
+items go on meanwhile.
 
 ### R4.10 — A backend-agnostic drawing contract, clipping, damage and strips
 
@@ -464,14 +465,15 @@ with a direction. `SPEC.md` [0800] to [0860]; D-146 to D-149;
 ### R4.20 — Software renderers: a one-bit panel in strips and RGBA over caller storage
 
 Status: blocked
-Blocked because: Q-133 decides whether the library rasterizes the list itself before Landin ships a graphics module.
+Blocked because: it waits for a Landin release with the graphics module and the one-bit strips of the small-display item, as Q-133's answer chose.
 Depends on: R4.10
 
 Implement two renderers of R4.10's contract into storage the caller
 gives: one bit per pixel for the `panel`, in strips of caller-chosen
 height, drawing only the strips that R4.10's damage touches; and 32-bit
 RGBA for the `host`, at whole and fractional scales with coverage on
-the edges of strokes. Each draws fills, strokes and clips itself and
+the edges of strokes. Each has Landin's graphics module draw fills,
+strokes and clips, the panel's through its one-bit strips (Q-133), and
 hands every text run, with its clip and the scale, to a painter the
 caller supplies: on a host the platform's text system draws into the
 same storage (D-8), on the panel a precomputed glyph set, and in the
@@ -489,7 +491,7 @@ clip untouched; and storage one byte short refused.
 ### R4.30 — A live macOS host over AppKit, CoreText and VoiceOver
 
 Status: blocked
-Blocked because: Q-132 decides whether a host opens its window before Landin ships a window provider and framework linking (D-12, Q-53).
+Blocked because: it waits for a Landin release with the window provider and framework linking, as Q-132's answer chose (D-12, Q-53).
 Depends on: R4.20
 
 Run R3.40's form in a window on macOS, in Landin alone (D-56), with
@@ -515,7 +517,7 @@ in an input under `roadmap/inputs/`.
 ### R4.40 — A live browser host on a wasm32 canvas with a parallel tree
 
 Status: blocked
-Blocked because: Q-132 decides whether a host is built before Landin ships wasm32 imports and exports (D-12, Q-32).
+Blocked because: it waits for a Landin release with wasm32 imports and exports, as Q-132's answer chose (D-12, Q-32).
 Depends on: R4.10
 
 Run R3.40's form in the browser as D-36 says: the core compiled for
