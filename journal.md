@@ -1,0 +1,6 @@
+- 2026-12-22T06:42Z started from 4672428edd2d in /home/jan/src/Landin-GUI-add-phase-r4
+- 2026-12-22T06:44Z Released Landin 0.2.15 ships no core/graphics (complete in Landin's tree, unreleased) and no window provider; R4.20's rasterizer and the two hosts (D-12) need maintainer questions. Hosts marked blocked on them; R4.10/R4.20 planned.
+- 2026-12-22T06:45Z Filed Q-132 (hosts wait for Landin's window provider/wasm32 imports; default wait, R4.30/R4.40 blocked) and Q-133 (library's own rasterizer vs wait for Landin graphics; default wait, R4.20 blocked). R4.10 marked Review: required as the contract item. Scheduled SR-94 and SR-124 on R4.30, SR-34 on R4.40. R4.40 depends on R4.10 only: the canvas replays the list itself (D-36).
+- 2026-12-22T06:47Z gate passed on 846cfd5dc0ee, log /home/jan/src/Landin-GUI/.git/items/add-phase-r4/runs/gate-846cfd5dc0ee-1.log
+- 2026-12-22T06:47Z promoted to main at 846cfd5dc0ee via add-phase-r4
+- 2026-12-22T06:47Z finished: worktree and branch removed

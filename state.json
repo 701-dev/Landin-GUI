@@ -1,0 +1,44 @@
+{
+  "name": "add-phase-r4",
+  "kind": "work",
+  "worktree": "/home/jan/src/Landin-GUI-add-phase-r4",
+  "branch": "add-phase-r4",
+  "base": "4672428edd2d1ec5a67a973eaab07ec5d8305df3",
+  "started": "2026-12-22T06:42Z",
+  "reserved": {
+    "decision": [
+      136,
+      145
+    ],
+    "row": [
+      134,
+      143
+    ],
+    "question": [
+      132,
+      141
+    ]
+  },
+  "gates": [
+    {
+      "commit": "846cfd5dc0ee85a9d9d985de4ab796de1d2ff1ba",
+      "tree": "dc3602c3d0fdb2620dab8842ef5abb3de55fe319",
+      "passed": true,
+      "commands": [
+        "scripts/py check.py",
+        "scripts/py -m unittest discover -s scripts/tests",
+        "scripts/refine fmt --check .",
+        "scripts/refine build",
+        "scripts/refine test"
+      ],
+      "log": "/home/jan/src/Landin-GUI/.git/items/done/add-phase-r4/runs/gate-846cfd5dc0ee-1.log",
+      "at": "2026-12-22T06:47Z"
+    }
+  ],
+  "clone": "epycmicro:/home/jan/src/Landin-GUI",
+  "promoted": {
+    "commit": "846cfd5dc0ee85a9d9d985de4ab796de1d2ff1ba",
+    "via": "add-phase-r4",
+    "at": "2026-12-22T06:47Z"
+  }
+}
