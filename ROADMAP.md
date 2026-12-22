@@ -425,7 +425,7 @@ the items that need them wait, and the headless items go on meanwhile.
 
 ### R4.10 — A backend-agnostic drawing contract, clipping, damage and strips
 
-Status: planned
+Status: active
 Depends on: R3.40
 Review: required
 
