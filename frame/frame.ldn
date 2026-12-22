@@ -30,10 +30,17 @@ public point: type = struct
     y: i32
 end point
 
---- The clip of a command drawn with no clip open: the whole range a
---- rectangle can name, so that only the viewport cuts it.
-public everywhere: rect = (x: -1073741824, y: -1073741824, width: 2147483647,
+--- No clip: the clip of a command drawn with none open, which only
+--- the viewport cuts.  It is no rectangle but its absence: `meet` and
+--- `unbounded` know it, and a backend reads it through them.
+public everywhere: rect = (x: -2147483648, y: -2147483648, width: 2147483647,
                            height: 2147483647)
+
+--- Whether `area` is `everywhere`, no clip at all.
+public unbounded: (area: rect) -> (yes: bool) =
+    yes = area.x == everywhere.x and area.y == everywhere.y and
+          area.width == everywhere.width and area.height == everywhere.height
+end unbounded
 
 --- How deep clips nest: a clip opened inside this many is refused.
 public clip_depth: usize = 8
@@ -537,8 +544,16 @@ cut_by_clips: (s: session, area: rect) -> (shown: rect) =
 end cut_by_clips
 
 --- The part of `area` inside `box`, with no width or height when they
---- do not meet, computed over 64 bits.
+--- do not meet, computed over 64 bits; `everywhere` cuts nothing.
 public meet: (area: rect, box: rect) -> (common: rect) =
+    if unbounded(box) then
+        common = area
+        return
+    end if
+    if unbounded(area) then
+        common = box
+        return
+    end if
     left := max64(i64(area.x), i64(box.x))
     top := max64(i64(area.y), i64(box.y))
     right := min64(i64(area.x) + i64(area.width), i64(box.x) + i64(box.width))
@@ -808,6 +823,8 @@ public finish: (inout s: session) -> none =
     spare := s.shown
     s.shown = s.building
     s.building = spare
+    s.clip_count = 0
+    s.clips_over = 0
     s.open = false
 end finish
 

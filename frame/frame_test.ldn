@@ -666,8 +666,10 @@ test_clips_nest_within_their_bound: (inout each: test.case) -> none =
     test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: outline(area: box(0, 0, 4, 4), colour: token(1), width: 0))), "an outline of no width is refused")
     test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: line(start: (x: 0, y: 0), stop: (x: 4, y: 4), colour: token(1), width: -1))), "a line of negative width is refused")
     test.check(each, not clean(s.report), "a refused clip is a refusal")
+    test.check(each, same_rect(clipped(s, box(0, 0, 10, 10)), box(7, 0, 3, 10)), "the clips still open cut")
     finish(s)
     --  The clips still open end with the frame.
+    test.check(each, same_rect(clipped(s, box(0, 0, 10, 10)), box(0, 0, 10, 10)), "once it finishes, nothing is cut")
     start(s, no_events, instant(1))
     test.check(each, draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "the next frame starts with no clip")
     test.check(each, same_rect(clip_of(s, 0), everywhere), "and nothing cut")

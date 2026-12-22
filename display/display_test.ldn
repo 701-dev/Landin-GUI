@@ -23,25 +23,25 @@ count_call: (state: ptr mut u8) -> none =
     state.val = state.val + 1
 end count_call
 
-count_fill: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+count_fill: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
              colour: frame.token) -> (done: bool) =
     count_call(state)
     done = true
 end count_fill
 
-count_outline: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
-                colour: frame.token, width: i32) -> (done: bool) =
+count_outline: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+                colour: frame.token, width: i64) -> (done: bool) =
     count_call(state)
     done = true
 end count_outline
 
-count_line: (state: ptr mut u8, which: ident.id, start: frame.point, stop: frame.point,
-             clip: frame.rect, colour: frame.token, width: i32) -> (done: bool) =
+count_line: (state: ptr mut u8, which: ident.id, start: spot, stop: spot,
+             clip: frame.rect, colour: frame.token, width: i64) -> (done: bool) =
     count_call(state)
     done = true
 end count_line
 
-count_text: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+count_text: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
              colour: frame.token, face: u16, right_to_left: bool, bytes: []u8, k: scale)
             -> (done: bool) =
     count_call(state)
@@ -63,11 +63,11 @@ test_coordinates_round_by_edges: (inout each: test.case) -> none =
     test.check(each, edge(1, half) == 2 and edge(2, half) == 3 and edge(3, half) == 5, "a half rounds up")
     test.check(each, edge(-1, half) == -1 and edge(-2, half) == -3, "below zero too")
     --  Rectangles side by side in units stay side by side in pixels.
-    left := device(box(0, 0, 1, 1), half)
-    right := device(box(1, 0, 1, 1), half)
+    left := narrow(device(wide(box(0, 0, 1, 1)), half))
+    right := narrow(device(wide(box(1, 0, 1, 1)), half))
     test.check(each, same_rect(left, box(0, 0, 2, 2)) and same_rect(right, box(2, 0, 1, 2)), "mapped by their edges")
     test.check(each, left.x + left.width == right.x, "with no gap and no overlap")
-    test.check(each, same_rect(device(box(3, 5, 10, 4), two), box(6, 10, 20, 8)), "at 2, twice everything")
+    test.check(each, same_rect(narrow(device(wide(box(3, 5, 10, 4)), two)), box(6, 10, 20, 8)), "at 2, twice everything")
     --  A stroke's width rounds the same way and is never thinner than a
     --  pixel.
     test.check(each, thickness(1, one) == 1 and thickness(1, half) == 2 and thickness(1, two) == 2, "a width rounds a half up")
@@ -90,8 +90,8 @@ test_commands_are_clipped_to_their_clip_and_the_viewport: (inout each: test.case
     p: picture = (commands: list[0..<lenof list], letters: letters[0..<lenof letters], viewport: view, scale: by(1, 1))
     test.check(each, same_rect(shown(list[0], view), box(0, 0, 20, 20)), "a fill is cut by the viewport")
     test.check(each, same_rect(shown(list[1], view), box(10, 10, 20, 20)), "an outline by its clip")
-    test.check(each, same_rect(extent(list[2]), box(20, 10, 22, 22)), "a line's pen sweeps the box of its points, widened")
-    test.check(each, same_rect(extent(list[3]), box(60, 0, 30, 12)), "a run may mark all its clip")
+    test.check(each, same_rect(narrow(extent(list[2], view)), box(20, 10, 22, 22)), "a line's pen sweeps the box of its points, widened")
+    test.check(each, same_rect(narrow(extent(list[3], view)), box(60, 0, 30, 12)), "a run may mark all its clip")
     test.check(each, empty(shown(list[4], view)), "a command outside the viewport shows nothing")
     mut calls: u8 = 0
     done := replay(p, whole(p), counting(addr calls))
@@ -121,6 +121,7 @@ test_commands_are_clipped_to_their_clip_and_the_viewport: (inout each: test.case
 end test_commands_are_clipped_to_their_clip_and_the_viewport
 
 test_damage_is_matched_by_widget: (inout each: test.case) -> none =
+    mut partners: [8]usize = zeroed
     a := named("a")
     b := named("b")
     c := named("c")
@@ -131,51 +132,52 @@ test_damage_is_matched_by_widget: (inout each: test.case) -> none =
                                fill_of(c, box(0, 50, 10, 10), 1)]
     p: picture = (commands: first[0..<lenof first], letters: none_letters[0..<lenof none_letters], viewport: view, scale: k)
     mut out: [4]frame.rect = zeroed
-    equal := damage(p, p, out)
+    equal := damage(p, p, out, partners)
     test.check(each, equal.count == 0 and not equal.whole, "two equal frames give no damage")
     --  `b` changes colour: its area alone.
     recoloured: [3]frame.command = [fill_of(a, box(0, 0, 10, 10), 1), fill_of(b, box(50, 0, 10, 10), 2),
                                     fill_of(c, box(0, 50, 10, 10), 1)]
     q: picture = (commands: recoloured[0..<lenof recoloured], letters: none_letters[0..<lenof none_letters], viewport: view, scale: k)
-    changed := damage(p, q, out)
+    changed := damage(p, q, out, partners)
     test.check(each, changed.count == 1 and same_rect(out[0], box(50, 0, 10, 10)), "a changed widget is damaged where it marks")
     --  `b` moves right: where it was and where it is, merged when they
     --  touch.
     moved: [3]frame.command = [fill_of(a, box(0, 0, 10, 10), 1), fill_of(b, box(60, 0, 10, 10), 1),
                                fill_of(c, box(0, 50, 10, 10), 1)]
     r: picture = (commands: moved[0..<lenof moved], letters: none_letters[0..<lenof none_letters], viewport: view, scale: k)
-    shifted := damage(p, r, out)
+    shifted := damage(p, r, out, partners)
     test.check(each, shifted.count == 1 and same_rect(out[0], box(50, 0, 20, 10)), "touching rectangles merge")
     --  `c` disappears and `a` changes: two rectangles apart.
     fewer: [2]frame.command = [fill_of(a, box(0, 0, 10, 10), 3), fill_of(b, box(50, 0, 10, 10), 1)]
     t: picture = (commands: fewer[0..<lenof fewer], letters: none_letters[0..<lenof none_letters], viewport: view, scale: k)
-    gone := damage(p, t, out)
+    gone := damage(p, t, out, partners)
     test.equal_u64(each, u64(gone.count), 2)
     test.check(each, (same_rect(out[0], box(0, 0, 10, 10)) and same_rect(out[1], box(0, 50, 10, 10))) or
                (same_rect(out[1], box(0, 0, 10, 10)) and same_rect(out[0], box(0, 50, 10, 10))), "a widget that is gone is damaged where it was")
     --  In room for one the two overflow, and the damage is the viewport.
     mut one: [1]frame.rect = zeroed
-    over := damage(p, t, one)
+    over := damage(p, t, one, partners)
     test.check(each, over.whole and over.count == 1 and same_rect(one[0], view), "an overflowing set is the whole viewport")
     mut nothing: [0]frame.rect = zeroed
-    no_room := damage(p, t, nothing)
+    no_room := damage(p, t, nothing, partners)
     test.check(each, no_room.whole and no_room.count == 0, "with no room at all, the whole viewport and no rectangle")
     --  Unchanged widgets drawn in another order: the whole viewport.
     swapped: [3]frame.command = [fill_of(b, box(50, 0, 10, 10), 1), fill_of(a, box(0, 0, 10, 10), 1),
                                  fill_of(c, box(0, 50, 10, 10), 1)]
     u: picture = (commands: swapped[0..<lenof swapped], letters: none_letters[0..<lenof none_letters], viewport: view, scale: k)
-    reordered := damage(p, u, out)
+    reordered := damage(p, u, out, partners)
     test.check(each, reordered.whole and same_rect(out[0], view), "a new order is the whole viewport")
     --  Another scale or viewport: the whole viewport.
     v: picture = (commands: first[0..<lenof first], letters: none_letters[0..<lenof none_letters], viewport: view, scale: by(2, 1))
-    scaled := damage(p, v, out)
+    scaled := damage(p, v, out, partners)
     test.check(each, scaled.whole, "another scale")
     w: picture = (commands: first[0..<lenof first], letters: none_letters[0..<lenof none_letters], viewport: box(0, 0, 100, 99), scale: k)
-    viewed := damage(p, w, out)
+    viewed := damage(p, w, out, partners)
     test.check(each, viewed.whole, "another viewport")
 end test_damage_is_matched_by_widget
 
 test_runs_are_compared_by_their_bytes: (inout each: test.case) -> none =
+    mut partners: [8]usize = zeroed
     a := named("a")
     b := named("b")
     view := box(0, 0, 100, 100)
@@ -191,21 +193,22 @@ test_runs_are_compared_by_their_bytes: (inout each: test.case) -> none =
     p: picture = (commands: early[0..<lenof early], letters: early_letters[0..<lenof early_letters], viewport: view, scale: by(1, 1))
     q: picture = (commands: late[0..<lenof late], letters: late_letters[0..<lenof late_letters], viewport: view, scale: by(1, 1))
     mut out: [2]frame.rect = zeroed
-    moved := damage(p, q, out)
+    moved := damage(p, q, out, partners)
     test.equal_u64(each, u64(moved.count), 0)
     --  Another byte, or the other direction, is a change.
     other_letters: [3]u8 = [0x58, 0x4f, 0x4c]
     r: picture = (commands: late[0..<lenof late], letters: other_letters[0..<lenof other_letters], viewport: view, scale: by(1, 1))
-    changed := damage(p, r, out)
+    changed := damage(p, r, out, partners)
     test.check(each, changed.count == 1 and same_rect(out[0], run), "another byte damages the run's clip")
     turned: [2]frame.command = [(widget: a, clip: run, kind: frame.text(area: run, colour: frame.token(1), face: 0, right_to_left: true, at: 0, length: 2)),
                                 (widget: b, clip: box(50, 0, 20, 10), kind: frame.text(area: box(50, 0, 20, 10), colour: frame.token(1), face: 0, right_to_left: false, at: 2, length: 1))]
     t: picture = (commands: turned[0..<lenof turned], letters: early_letters[0..<lenof early_letters], viewport: view, scale: by(1, 1))
-    turned_damage := damage(p, t, out)
+    turned_damage := damage(p, t, out, partners)
     test.check(each, turned_damage.count == 1 and same_rect(out[0], run), "and so does another direction")
 end test_runs_are_compared_by_their_bytes
 
 test_a_copy_outlives_the_frame_or_is_refused: (inout each: test.case) -> none =
+    mut partners: [8]usize = zeroed
     a := named("a")
     view := box(0, 0, 10, 10)
     list: [2]frame.command = [fill_of(a, box(0, 0, 1, 1), 1),
@@ -220,10 +223,65 @@ test_a_copy_outlives_the_frame_or_is_refused: (inout each: test.case) -> none =
     test.equal_bytes(each, kept.letters, "OK")
     test.check(each, kept.scale.numerator == 3 and kept.scale.denominator == 2 and same_rect(kept.viewport, view), "with its viewport and scale")
     mut out: [1]frame.rect = zeroed
-    again := damage(p, kept, out)
+    again := damage(p, kept, out, partners)
     test.equal_u64(each, u64(again.count), 0)
     mut short: [1]u8 = zeroed
     test.check(each, not fits(p, room, short), "one byte short does not fit")
     refused := copy(p, room, short)
     test.equal_u64(each, u64(lenof refused.commands), 0)
 end test_a_copy_outlives_the_frame_or_is_refused
+
+test_geometry_at_the_limits: (inout each: test.case) -> none =
+    ok := named("ok")
+    mut partners: [4]usize = zeroed
+    mut out: [2]frame.rect = zeroed
+    --  At a scale with a term of zero the documented calls map nothing
+    --  and replay is refused, with no division by zero.
+    small := box(0, 0, 100, 100)
+    list: [1]frame.command = [fill_of(ok, box(0, 0, 10, 10), 1)]
+    none_letters: [0]u8 = zeroed
+    bad: picture = (commands: list[0..<1], letters: none_letters[0..<0], viewport: small, scale: by(1, 0))
+    test.check(each, empty(whole(bad)) and empty(band(bad, 0, 8)), "the viewport of no scale has no pixels")
+    mut calls: u8 = 0
+    refused := replay(bad, whole(bad), counting(addr calls))
+    test.check(each, refused.refused and calls == 0, "and the whole frame is refused")
+    strip := replay(bad, band(bad, 0, 8), counting(addr calls))
+    test.check(each, strip.refused and calls == 0, "and a strip")
+    test.check(each, not touches(bad, 0, small), "nothing touches a window")
+    --  A fill whose pixels are past 32 bits at 2 is still painted, its
+    --  area over 64 bits and its clip the small window it shows in.
+    huge: [1]frame.command = [fill_of(ok, box(-600000000, 0, 1200000000, 10), 1)]
+    two: picture = (commands: huge[0..<1], letters: none_letters[0..<0], viewport: small, scale: by(2, 1))
+    pixels := device(wide(box(-600000000, 0, 1200000000, 10)), by(2, 1))
+    test.check(each, pixels.x == -1200000000 and pixels.width == 2400000000, "its device area needs 64 bits")
+    test.check(each, same_rect(marks(two, 0, whole(two)), box(0, 0, 200, 20)), "its clip is what it shows")
+    calls = 0
+    painted := replay(two, whole(two), counting(addr calls))
+    test.check(each, painted.painted == 1 and calls == 1, "and it is painted")
+    --  No clip is no clip: a command at the far end of what 32 bits name
+    --  shows in a viewport there.
+    far := box(1073741824, 0, 1, 1)
+    alone: [1]frame.command = [fill_of(ok, far, 1)]
+    edge_picture: picture = (commands: alone[0..<1], letters: none_letters[0..<0], viewport: far, scale: by(1, 1))
+    test.check(each, same_rect(shown(alone[0], far), far), "a command with no clip far out shows")
+    calls = 0
+    far_painted := replay(edge_picture, whole(edge_picture), counting(addr calls))
+    test.check(each, far_painted.painted == 1, "and is painted")
+    test.check(each, same_rect(frame.meet(far, frame.everywhere), far) and
+                     same_rect(frame.meet(frame.everywhere, far), far), "everywhere cuts nothing")
+    --  A line from the far left is cut over 64 bits before it is held
+    --  to 32: it shows from the clip's edge to its stop and pen.
+    view := box(0, 0, 20, 20)
+    long: [1]frame.command = [(widget: ok, clip: view,
+                               kind: frame.line(start: (x: -2147483648, y: 0), stop: (x: 10, y: 0), colour: frame.token(1), width: 1))]
+    test.check(each, same_rect(shown(long[0], view), box(0, 0, 11, 1)), "a long line shows where it reaches")
+    with_line: picture = (commands: long[0..<1], letters: none_letters[0..<0], viewport: view, scale: by(1, 1))
+    without: picture = (commands: long[0..<0], letters: none_letters[0..<0], viewport: view, scale: by(1, 1))
+    gained := damage(without, with_line, out, partners)
+    test.check(each, gained.count == 1 and not gained.whole and same_rect(out[0], box(0, 0, 11, 1)), "and is damaged there")
+    --  Storage for the match too short for the later list: the whole
+    --  viewport.
+    mut few: [0]usize = zeroed
+    short := damage(without, with_line, out, few)
+    test.check(each, short.whole and same_rect(out[0], view), "too little room for the match is the whole viewport")
+end test_geometry_at_the_limits

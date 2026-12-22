@@ -141,9 +141,11 @@ whole logical units (D-148). Pinned by
 
 [0810] Clips (D-146). `frame.clip(s, area)` opens a clip and
 `frame.unclip(s)` closes the one opened last; a command's clip is the
-rectangle it was given, `frame.everywhere` for none, cut by every clip
-open when it is added, and `frame.clipped` gives that cut for any
-rectangle. Clips nest `frame.clip_depth` deep, eight; one opened past
+rectangle it was given, cut by every clip open when it is added, and
+`frame.clipped` gives that cut for any rectangle. `frame.everywhere` is
+no clip at all, no rectangle but its absence: `frame.meet` and
+`frame.unbounded` know it, so a command given it with no clip open is
+cut by the viewport alone, wherever in the coordinates it lies. Clips nest `frame.clip_depth` deep, eight; one opened past
 that is refused, false, and counted in `clips_refused`, a refusal
 ([0110]), and every command added while it is open is refused and
 counted in `commands_refused`, so that nothing is drawn where its clip
@@ -171,24 +173,32 @@ nearest pixel with a half rounding up; a rectangle is mapped by its
 edges, so rectangles that meet in logical units meet in pixels with no
 gap and no overlap; a point is mapped by its coordinates; and a stroke's
 width rounds as a coordinate does and is never less than a pixel
-(`display.edge`, `device`, `device_point` and `thickness`). At 3/2 the
+(`display.edge`, `device`, `device_point` and `thickness`). Device
+geometry is over 64 bits, `display.span` and `display.spot`, since a
+scale takes a logical coordinate past what 32 bits name; the clip a
+backend is given is inside its window and always fits 32. At a scale
+with a term of zero every coordinate maps to zero, so the viewport and
+every band have no pixels. At 3/2 the
 rectangle (0, 0, 1, 1) is (0, 0, 2, 2) in pixels and (1, 0, 1, 1) is
 (2, 0, 1, 2). `display.replay(p, window, painter)` gives each command, in
 the list's order and in device pixels, to the functions of a
 `display.painter` the caller supplies, a run with its bytes and the
 scale; a scale with a term of zero is refused and nothing is painted.
-Pinned by `test_coordinates_round_by_edges` and
+Pinned by `test_coordinates_round_by_edges`, `test_geometry_at_the_limits` and
 `test_text_stays_runs_at_every_scale`.
 
 [0840] Clipping. What a command shows, `display.shown`, is its extent
 cut by its clip and the viewport: a fill's or an outline's area, a
 line's pen swept from its start to its stop (the box of its two points
-widened by its width to the right and down), or a run's clip. A backend
+widened by its width to the right and down), or a run's clip, the
+viewport for a run with no clip; the cut is made over 64 bits before the
+result is held to 32. A backend
 marks no pixel outside the device image of what the command shows, cut
 by the window it draws, `display.marks`, which is the clip `replay`
 gives the painter with each command; a command that marks nothing there
 is not given. Pinned by
-`test_commands_are_clipped_to_their_clip_and_the_viewport`.
+`test_commands_are_clipped_to_their_clip_and_the_viewport` and
+`test_geometry_at_the_limits`.
 
 [0850] Strips. `display.band(p, top, height)` is the band of device rows
 from `top`, `height` high, across the viewport. `display.next(p, after,
@@ -207,11 +217,14 @@ pictures differ, in logical units inside the viewport, as at most
 commands in `after` are matched in order with the same commands it drew
 in `before`, the same in every field and a run's bytes compared rather
 than where they lie in the lettering (D-7), each to the first such
-command after the last one matched; what a command matched in neither
-picture shows is damaged. Two equal pictures give no damage. When the
-matched commands stand in another order across widgets, when the
-viewports or the scales differ, or when the rectangles do not fit in
-`out`, the damage is the whole viewport, `whole` is true and it is
+command after the last one matched, into `partners`, the caller's
+storage of a position for each command of `after`; what a command
+matched in neither picture shows is damaged, and the time this takes
+grows with the product of the lists' lengths. Two equal pictures give no
+damage. When the matched commands stand in another order across
+widgets, when the viewports or the scales differ, or when the
+rectangles do not fit in `out` or the match in `partners`, the damage is
+the whole viewport, `whole` is true and it is
 `out[0]`, or no rectangle when `out` has no room. `display.copy` keeps a
 picture in the caller's storage for the next frame to be compared with,
 and is refused whole, with no commands, when it does not fit, as

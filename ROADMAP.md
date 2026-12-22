@@ -458,7 +458,7 @@ matched per widget, command by command, in caller storage or the whole
 viewport; copies. `frame` gives each command its clip, nested eight
 deep and refused past it, outlines and lines with a width, and runs
 with a direction. `SPEC.md` [0800] to [0860]; D-146 to D-149;
-`display_test.ldn` five cases, `picture_test.ldn` three,
+`display_test.ldn` six cases, `picture_test.ldn` three,
 `test_clips_nest_within_their_bound`.
 
 ### R4.20 — Software renderers: a one-bit panel in strips and RGBA over caller storage

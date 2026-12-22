@@ -19,9 +19,9 @@ typed_a: [1]frame.event = [(kind: frame.commit(text: "A"))]
 call: type = struct
     kind: u8
     which: ident.id
-    area: frame.rect
+    area: display.span
     clip: frame.rect
-    width: i32
+    width: i64
     face: u16
     right_to_left: bool
     at: usize
@@ -46,34 +46,34 @@ note: (state: ptr mut u8, made: call) -> none =
     r.val.count = r.val.count + 1
 end note
 
-blank_call: (kind: u8, which: ident.id, area: frame.rect, clip: frame.rect) -> (made: call) =
+blank_call: (kind: u8, which: ident.id, area: display.span, clip: frame.rect) -> (made: call) =
     made = (kind: kind, which: which, area: area, clip: clip, width: 0, face: 0,
             right_to_left: false, at: 0, length: 0, numerator: 0, denominator: 0)
 end blank_call
 
-record_fill: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+record_fill: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
               colour: frame.token) -> (done: bool) =
     note(state, blank_call(1, which, area, clip))
     done = true
 end record_fill
 
-record_outline: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
-                 colour: frame.token, width: i32) -> (done: bool) =
+record_outline: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
+                 colour: frame.token, width: i64) -> (done: bool) =
     mut made := blank_call(2, which, area, clip)
     made.width = width
     note(state, made)
     done = true
 end record_outline
 
-record_line: (state: ptr mut u8, which: ident.id, start: frame.point, stop: frame.point,
-              clip: frame.rect, colour: frame.token, width: i32) -> (done: bool) =
+record_line: (state: ptr mut u8, which: ident.id, start: display.spot, stop: display.spot,
+              clip: frame.rect, colour: frame.token, width: i64) -> (done: bool) =
     mut made := blank_call(3, which, (x: start.x, y: start.y, width: stop.x - start.x, height: stop.y - start.y), clip)
     made.width = width
     note(state, made)
     done = true
 end record_line
 
-record_text: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+record_text: (state: ptr mut u8, which: ident.id, area: display.span, clip: frame.rect,
               colour: frame.token, face: u16, right_to_left: bool, bytes: []u8,
               k: display.scale) -> (done: bool) =
     r: ptr mut recorder = ptr(usize(state))
@@ -98,6 +98,15 @@ recording: (state: ptr mut u8) -> (paint: display.painter from state) =
     paint = (fill: record_fill, outline: record_outline, line: record_line, text: record_text,
              state: state)
 end recording
+
+same_span: (a: display.span, b: display.span) -> (yes: bool) =
+    yes = a.x == b.x and a.y == b.y and a.width == b.width and a.height == b.height
+end same_span
+
+--  A device rectangle the tests know to fit 32 bits.
+narrowed: (area: display.span) -> (held: frame.rect) =
+    held = (x: i32(area.x), y: i32(area.y), width: i32(area.width), height: i32(area.height))
+end narrowed
 
 --  Whether `inner` lies inside `outer`.
 within: (inner: frame.rect, outer: frame.rect) -> (yes: bool) =
@@ -130,13 +139,13 @@ replayed_at: (inout each: test.case, p: display.picture, k: display.scale, rtl: 
         test.check(each, made.which == item.widget, "each call keeps its widget, in order")
         test.check(each, within(made.clip, display.whole(q)), "and is clipped to the viewport")
         match item.kind
-            frame.fill(area, colour): test.check(each, made.kind == 1 and same(made.area, display.device(area, k)), "a fill is mapped by its edges")
-            frame.outline(area, colour, width): test.check(each, made.kind == 2 and same(made.area, display.device(area, k)) and made.width == display.thickness(width, k), "an outline by its edges and its width")
+            frame.fill(area, colour): test.check(each, made.kind == 1 and same_span(made.area, display.device(display.wide(area), k)), "a fill is mapped by its edges")
+            frame.outline(area, colour, width): test.check(each, made.kind == 2 and same_span(made.area, display.device(display.wide(area), k)) and made.width == display.thickness(width, k), "an outline by its edges and its width")
             frame.line(start, stop, colour, width): test.check(each, made.kind == 3, "a line is a line")
             frame.text(area, colour, face, right_to_left, at, length): begin
                 runs = runs + 1
                 test.check(each, made.kind == 4, "a run is still a run")
-                test.check(each, same(made.area, display.device(area, k)), "its box mapped by its edges")
+                test.check(each, same_span(made.area, display.device(display.wide(area), k)), "its box mapped by its edges")
                 test.check(each, made.face == face and made.right_to_left == rtl and right_to_left == rtl, "with its face and direction")
                 test.check(each, made.numerator == k.numerator and made.denominator == k.denominator, "and the frame's scale")
                 test.equal_bytes(each, r.text[made.at..<made.at + made.length], p.letters[at..<at + length])
@@ -180,9 +189,9 @@ host_session_test: (inout each: test.case, way: layout.direction) -> none =
     --  scale: at 3/2 its edges 61.5, 10.5, 469.5 and 46.5 round up.
     if not rtl then
         field := out[1].area
-        test.check(each, same(display.device(field, display.by(1, 1)), field), "at 1 the pixels are the units")
-        test.check(each, same(display.device(field, display.by(3, 2)), (x: 62, y: 11, width: 408, height: 36)), "at 3/2 each edge rounds a half up")
-        test.check(each, same(display.device(field, display.by(2, 1)), (x: 82, y: 14, width: 544, height: 48)), "at 2 every unit is two pixels")
+        test.check(each, same(narrowed(display.device(display.wide(field), display.by(1, 1))), field), "at 1 the pixels are the units")
+        test.check(each, same(narrowed(display.device(display.wide(field), display.by(3, 2))), (x: 62, y: 11, width: 408, height: 36)), "at 3/2 each edge rounds a half up")
+        test.check(each, same(narrowed(display.device(display.wide(field), display.by(2, 1))), (x: 82, y: 14, width: 544, height: 48)), "at 2 every unit is two pixels")
     end if
 end host_session_test
 
@@ -196,7 +205,8 @@ end test_text_stays_runs_at_every_scale
 damage_since: (s: frame.session, kept: display.picture, view: frame.rect, out: []mut frame.rect)
               -> (count: usize, whole: bool) =
     now := display.of(s, view, display.by(1, 1))
-    found := display.damage(kept, now, out)
+    mut partners: [64]usize = zeroed
+    found := display.damage(kept, now, out, partners)
     count = found.count
     whole = found.whole
 end damage_since

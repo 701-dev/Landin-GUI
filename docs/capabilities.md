@@ -138,7 +138,7 @@ becomes a history.
 - The damage between two frames, matched by widget id, as rectangles in
   caller storage or the whole viewport, with a copy that keeps the last
   frame's picture in caller storage ([0860]).
-- Shown by `refine test`, module `display`, five cases, and
+- Shown by `refine test`, module `display`, six cases, and
   `picture_test.ldn` in module `widget`, three cases over the form.
   Nothing is rasterized yet.
 

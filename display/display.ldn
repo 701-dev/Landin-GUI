@@ -72,38 +72,84 @@ public valid: (k: scale) -> (yes: bool) =
     yes = k.numerator > 0 and k.denominator > 0
 end valid
 
+--- A rectangle over 64 bits: a command's extent in logical units,
+--- which a line may take past what 32 bits name, or a rectangle in
+--- device pixels, which a scale may take past them.
+public span: type = struct
+    x: i64
+    y: i64
+    width: i64
+    height: i64
+end span
+
+--- A point over 64 bits, in device pixels.
+public spot: type = struct
+    x: i64
+    y: i64
+end spot
+
 --- The device coordinate of the logical coordinate `at`: `at` times
 --- the scale, rounded to the nearest whole pixel, a half up.  A
 --- rectangle is mapped by its edges, so rectangles that meet in logical
---- units meet in pixels, with no gap and no overlap.
-public edge: (at: i64, k: scale) -> (device: i32) =
-    n := i64(k.numerator)
-    d := i64(k.denominator)
-    device = clamp(floor_divide(2 * at * n + d, 2 * d))
+--- units meet in pixels, with no gap and no overlap.  At a scale with a
+--- term of zero every coordinate is zero, so nothing has an area.
+public edge: (at: i64, k: scale) -> (device: i64) =
+    device = 0
+    if valid(k) then
+        n := i64(k.numerator)
+        d := i64(k.denominator)
+        device = floor_divide(2 * at * n + d, 2 * d)
+    end if
 end edge
 
 --- A logical rectangle in device pixels, mapped by its edges.
-public device: (area: frame.rect, k: scale) -> (pixels: frame.rect) =
-    left := edge(i64(area.x), k)
-    top := edge(i64(area.y), k)
-    right := edge(i64(area.x) + i64(area.width), k)
-    bottom := edge(i64(area.y) + i64(area.height), k)
-    pixels = (x: left, y: top, width: right - left, height: bottom - top)
+public device: (area: span, k: scale) -> (pixels: span) =
+    left := edge(area.x, k)
+    top := edge(area.y, k)
+    pixels = (x: left, y: top, width: edge(area.x + area.width, k) - left,
+              height: edge(area.y + area.height, k) - top)
 end device
 
 --- A logical point in device pixels.
-public device_point: (at: frame.point, k: scale) -> (pixels: frame.point) =
+public device_point: (at: frame.point, k: scale) -> (pixels: spot) =
     pixels = (x: edge(i64(at.x), k), y: edge(i64(at.y), k))
 end device_point
 
 --- A stroke's width in device pixels: the logical width times the
 --- scale, rounded to the nearest, a half up, and never less than one.
-public thickness: (width: i32, k: scale) -> (pixels: i32) =
-    n := i64(k.numerator)
-    d := i64(k.denominator)
-    wide := floor_divide(2 * i64(width) * n + d, 2 * d)
-    pixels = if wide < 1 then i32(1) else clamp(wide) end if
+public thickness: (width: i32, k: scale) -> (pixels: i64) =
+    wide := edge(i64(width), k)
+    pixels = if wide < 1 then i64(1) else wide end if
 end thickness
+
+--- A rectangle over 64 bits.
+public wide: (area: frame.rect) -> (whole: span) =
+    whole = (x: i64(area.x), y: i64(area.y), width: i64(area.width), height: i64(area.height))
+end wide
+
+--  The part of `area` inside `box`; `frame.everywhere` cuts nothing.
+cut: (area: span, box: frame.rect) -> (common: span) =
+    common = area
+    if frame.unbounded(box) then
+        return
+    end if
+    left := max64(area.x, i64(box.x))
+    top := max64(area.y, i64(box.y))
+    right := min64(area.x + area.width, i64(box.x) + i64(box.width))
+    bottom := min64(area.y + area.height, i64(box.y) + i64(box.height))
+    common = (x: left, y: top, width: max64(right - left, 0), height: max64(bottom - top, 0))
+end cut
+
+--  A rectangle over 64 bits as one of 32, each edge held to what 32
+--  bits name.  One cut by a rectangle of 32 bits is exact.
+narrow: (area: span) -> (held: frame.rect) =
+    left := clamp(area.x)
+    top := clamp(area.y)
+    right := clamp(area.x + max64(area.width, 0))
+    bottom := clamp(area.y + max64(area.height, 0))
+    held = (x: left, y: top, width: clamp(i64(right) - i64(left)),
+            height: clamp(i64(bottom) - i64(top)))
+end narrow
 
 floor_divide: (value: i64, by: i64) -> (quotient: i64) =
     quotient = value / by
@@ -116,22 +162,26 @@ clamp: (value: i64) -> (held: i32) =
     held = if value > 2147483647 then i32(2147483647) elsif value < -2147483648 then i32(-2147483648) else i32(value) end if
 end clamp
 
+min64: (a: i64, b: i64) -> (least: i64) =
+    least = if a < b then a else b end if
+end min64
+
 --- The logical rectangle a command may mark when nothing cuts it: a
 --- fill's and an outline's area; a line's pen swept from its start to
 --- its stop, the box of the two points widened `width` to the right and
---- down; a run's clip, since glyphs may reach past the pen's box.
-public extent: (item: frame.command) -> (area: frame.rect) =
-    area = item.clip
+--- down; a run's clip, since glyphs may reach past the pen's box, and
+--- for a run with no clip the viewport.
+public extent: (item: frame.command, viewport: frame.rect) -> (area: span) =
+    area = if frame.unbounded(item.clip) then wide(viewport) else wide(item.clip) end if
     match item.kind
-        frame.fill(box, colour): area = box
-        frame.outline(box, colour, width): area = box
+        frame.fill(box, colour): area = wide(box)
+        frame.outline(box, colour, width): area = wide(box)
         frame.line(start, stop, colour, width): begin
-            left := if start.x < stop.x then start.x else stop.x end if
-            top := if start.y < stop.y then start.y else stop.y end if
-            right := i64(if start.x < stop.x then stop.x else start.x end if) + i64(width)
-            bottom := i64(if start.y < stop.y then stop.y else start.y end if) + i64(width)
-            area = (x: left, y: top, width: clamp(right - i64(left)),
-                    height: clamp(bottom - i64(top)))
+            left := min64(i64(start.x), i64(stop.x))
+            top := min64(i64(start.y), i64(stop.y))
+            right := max64(i64(start.x), i64(stop.x)) + i64(width)
+            bottom := max64(i64(start.y), i64(stop.y)) + i64(width)
+            area = (x: left, y: top, width: right - left, height: bottom - top)
         end
         frame.text(box, colour, face, right_to_left, at, length): begin
         end
@@ -139,9 +189,10 @@ public extent: (item: frame.command) -> (area: frame.rect) =
 end extent
 
 --- The logical rectangle a command marks in `viewport`: its extent cut
---- by its clip and the viewport.  Empty when it shows nothing there.
+--- by its clip and the viewport, cut over 64 bits.  Empty when it shows
+--- nothing there.
 public shown: (item: frame.command, viewport: frame.rect) -> (area: frame.rect) =
-    area = frame.meet(frame.meet(extent(item), item.clip), viewport)
+    area = narrow(cut(cut(extent(item, viewport), item.clip), viewport))
 end shown
 
 --- Whether a rectangle has no area.
@@ -149,9 +200,10 @@ public empty: (area: frame.rect) -> (yes: bool) =
     yes = area.width <= 0 or area.height <= 0
 end empty
 
---- The picture's viewport in device pixels.
+--- The picture's viewport in device pixels, held to what 32 bits name;
+--- empty at a scale with a term of zero.
 public whole: (p: picture) -> (pixels: frame.rect) =
-    pixels = device(p.viewport, p.scale)
+    pixels = narrow(device(wide(p.viewport), p.scale))
 end whole
 
 --- The band of device rows from `top`, `height` rows high, across the
@@ -163,9 +215,10 @@ end band
 
 --- The device pixels the command at `index` may mark inside `window`:
 --- the device image of what it shows in the viewport, cut by `window`.
---- A backend marks no pixel outside it.
+--- A backend marks no pixel outside it.  Empty at a scale with a term of
+--- zero.
 public marks: (p: picture, index: usize, window: frame.rect) -> (pixels: frame.rect) =
-    pixels = frame.meet(device(shown(p.commands[index], p.viewport), p.scale), window)
+    pixels = narrow(cut(device(wide(shown(p.commands[index], p.viewport)), p.scale), window))
 end marks
 
 --- Whether the command at `index` marks a pixel inside `window`.
@@ -189,21 +242,22 @@ public next: (p: picture, after: usize, window: frame.rect) -> (index: usize, fo
 end next
 
 --- A backend's drawing functions, each given `state` back and the
---- widget that drew the command, in device pixels, with `clip` the
---- pixels it may mark (`marks`).  `fill` paints `area`.  `outline`
---- strokes `width` pixels along the inside of `area`.  `line` moves a
---- square pen `width` pixels on a side, its top left corner from `start`
---- to `stop`.  `text` sets the run `bytes` in the text style `face` at
---- the frame's `scale`, laid out by the platform in the base direction
---- `right_to_left` says, its pen's box `area`.
+--- widget that drew the command, in device pixels over 64 bits, with
+--- `clip` the pixels it may mark (`marks`), which 32 bits always name.
+--- `fill` paints `area`.  `outline` strokes `width` pixels along the
+--- inside of `area`.  `line` moves a square pen `width` pixels on a side,
+--- its top left corner from `start` to `stop`.  `text` sets the run
+--- `bytes` in the text style `face` at the frame's `scale`, laid out by
+--- the platform in the base direction `right_to_left` says, its pen's
+--- box `area`.
 public painter: type = struct
-    fill: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+    fill: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
            colour: frame.token) -> (done: bool)
-    outline: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
-              colour: frame.token, width: i32) -> (done: bool)
-    line: (state: ptr mut u8, which: ident.id, start: frame.point, stop: frame.point,
-           clip: frame.rect, colour: frame.token, width: i32) -> (done: bool)
-    text: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+    outline: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
+              colour: frame.token, width: i64) -> (done: bool)
+    line: (state: ptr mut u8, which: ident.id, start: spot, stop: spot, clip: frame.rect,
+           colour: frame.token, width: i64) -> (done: bool)
+    text: (state: ptr mut u8, which: ident.id, area: span, clip: frame.rect,
            colour: frame.token, face: u16, right_to_left: bool, bytes: []u8,
            k: scale) -> (done: bool)
     state: ptr mut u8
@@ -228,10 +282,10 @@ public replay: (p: picture, window: frame.rect, paint: painter)
         if not empty(clip) then
             match item.kind
                 frame.fill(area, colour): begin
-                    _ = paint.fill(paint.state, item.widget, device(area, k), clip, colour)
+                    _ = paint.fill(paint.state, item.widget, device(wide(area), k), clip, colour)
                 end
                 frame.outline(area, colour, width): begin
-                    _ = paint.outline(paint.state, item.widget, device(area, k), clip, colour,
+                    _ = paint.outline(paint.state, item.widget, device(wide(area), k), clip, colour,
                                       thickness(width, k))
                 end
                 frame.line(start, stop, colour, width): begin
@@ -239,14 +293,17 @@ public replay: (p: picture, window: frame.rect, paint: painter)
                                    device_point(stop, k), clip, colour, thickness(width, k))
                 end
                 frame.text(area, colour, face, right_to_left, at, length): begin
-                    _ = paint.text(paint.state, item.widget, device(area, k), clip, colour, face,
-                                   right_to_left, p.letters[at..<at + length], k)
+                    _ = paint.text(paint.state, item.widget, device(wide(area), k), clip, colour,
+                                   face, right_to_left, p.letters[at..<at + length], k)
                 end
             end match
             painted = painted + 1
         end if
     end for
 end replay
+
+--- No position: a command of `after` matched with none of `before`.
+public unmatched: usize = 0xffffffffffffffff
 
 --- Where two frames' pictures differ, in logical units inside the
 --- viewport, as at most `lenof out` rectangles, none of which meets or
@@ -255,20 +312,27 @@ end replay
 --- the later frame are matched in order with the same commands it drew
 --- in the earlier, the same in every field, a run's bytes compared and
 --- not where they lie in the lettering, each matched to the first such
---- command after the last one matched.  What a command matched in
---- neither frame marks is damaged.  When the matched commands stand in
---- another order across widgets, when the viewports or the scales
---- differ, or when the rectangles do not fit in `out`, the damage is the
---- whole viewport: `whole` is true and it is `out[0]`, or `count` is zero
---- when `out` has no room at all.  Two equal frames give none.
-public damage: (before: picture, after: picture, out: []mut frame.rect)
-               -> (count: usize, whole: bool) =
+--- command after the last one matched.  `partners` is the caller's
+--- storage for the match, a position for each command of `after`.  What
+--- a command matched in neither frame marks is damaged.  When the
+--- matched commands stand in another order across widgets, when the
+--- viewports or the scales differ, or when the rectangles do not fit in
+--- `out` or the match in `partners`, the damage is the whole viewport:
+--- `whole` is true and it is `out[0]`, or `count` is zero when `out` has
+--- no room at all.  Two equal frames give none.  The time it takes grows
+--- with the product of the lists' lengths.
+public damage: (before: picture, after: picture, out: []mut frame.rect,
+                partners: []mut usize) -> (count: usize, whole: bool) =
     count = 0
     whole = not same_rect(before.viewport, after.viewport) or
             before.scale.numerator <> after.scale.numerator or
-            before.scale.denominator <> after.scale.denominator
+            before.scale.denominator <> after.scale.denominator or
+            lenof partners < lenof after.commands
+    if not whole then
+        pair(before, after, partners)
+    end if
     for item, index in after.commands do
-        if not whole and not matched_after(before, after, index) then
+        if not whole and partners[index] == unmatched then
             area := shown(item, after.viewport)
             whole = not add(out, count, area)
             if not whole then
@@ -277,7 +341,7 @@ public damage: (before: picture, after: picture, out: []mut frame.rect)
         end if
     end for
     for item, index in before.commands do
-        if not whole and not matched_before(before, after, index) then
+        if not whole and not partnered(partners, lenof after.commands, index) then
             area := shown(item, before.viewport)
             whole = not add(out, count, area)
             if not whole then
@@ -286,7 +350,14 @@ public damage: (before: picture, after: picture, out: []mut frame.rect)
         end if
     end for
     if not whole then
-        whole = not same_order(before, after)
+        mut last := unmatched
+        for index in usize(0)..<lenof after.commands do
+            matched := partners[index]
+            if matched <> unmatched then
+                whole = whole or (last <> unmatched and matched <= last)
+                last = matched
+            end if
+        end for
     end if
     if whole then
         count = 0
@@ -297,76 +368,54 @@ public damage: (before: picture, after: picture, out: []mut frame.rect)
     end if
 end damage
 
---  The first command at or after `after` that `which` drew in `p` and
---  that is the same as `item` of `q`, or the end of the list.
+--  Match each command of `after` with one of `before`, widget by widget:
+--  each to the first command of `before` after the last one matched
+--  that is the same, or `unmatched`.
+pair: (before: picture, after: picture, partners: []mut usize) -> none =
+    for index in usize(0)..<lenof after.commands do
+        partners[index] = unmatched
+    end for
+    for item, index in after.commands do
+        if first_of(after, index) then
+            mut from_before: usize = 0
+            for at in index..<lenof after.commands do
+                if after.commands[at].widget == item.widget then
+                    found := match_from(before, from_before, after, after.commands[at])
+                    if found < lenof before.commands then
+                        partners[at] = found
+                        from_before = found + 1
+                    end if
+                end if
+            end for
+        end if
+    end for
+end pair
+
+--  Whether the command at `index` is the first its widget drew.
+first_of: (p: picture, index: usize) -> (yes: bool) =
+    yes = true
+    which := p.commands[index].widget
+    for at in usize(0)..<index do
+        yes = yes and p.commands[at].widget <> which
+    end for
+end first_of
+
+--  Whether a command of `before`, at `index`, is some command's partner.
+partnered: (partners: []mut usize, count: usize, index: usize) -> (yes: bool) =
+    yes = false
+    for at in usize(0)..<count do
+        yes = yes or partners[at] == index
+    end for
+end partnered
+
+--  The first command at or after `after` of `p` that is the same as
+--  `item` of `q`, or the end of the list.
 match_from: (p: picture, after: usize, q: picture, item: frame.command) -> (at: usize) =
     at = after
     while at < lenof p.commands and not same(p, p.commands[at], q, item) do
         at = at + 1
     end while
 end match_from
-
---  Whether the command at `index` of `after` is matched in `before`.
-matched_after: (before: picture, after: picture, index: usize) -> (yes: bool) =
-    which := after.commands[index].widget
-    mut from_before: usize = 0
-    yes = false
-    for item, at in after.commands do
-        if at <= index and item.widget == which then
-            found := match_from(before, from_before, after, item)
-            if at == index then
-                yes = found < lenof before.commands
-                return
-            end if
-            if found < lenof before.commands then
-                from_before = found + 1
-            end if
-        end if
-    end for
-end matched_after
-
---  Whether the command at `index` of `before` is matched by one of
---  `after`.
-matched_before: (before: picture, after: picture, index: usize) -> (yes: bool) =
-    which := before.commands[index].widget
-    mut from_before: usize = 0
-    yes = false
-    for item in after.commands do
-        if item.widget == which and from_before <= index then
-            found := match_from(before, from_before, after, item)
-            if found == index then
-                yes = true
-                return
-            end if
-            if found < lenof before.commands then
-                from_before = found + 1
-            end if
-        end if
-    end for
-end matched_before
-
---  Whether the matched commands stand in the same order in both
---  pictures: the n-th matched command of each is the same.
-same_order: (before: picture, after: picture) -> (yes: bool) =
-    mut a: usize = 0
-    mut b: usize = 0
-    yes = true
-    while yes do
-        while a < lenof before.commands and not matched_before(before, after, a) do
-            a = a + 1
-        end while
-        while b < lenof after.commands and not matched_after(before, after, b) do
-            b = b + 1
-        end while
-        if a >= lenof before.commands or b >= lenof after.commands then
-            yes = a >= lenof before.commands and b >= lenof after.commands
-            return
-        end if
-        yes = same(before, before.commands[a], after, after.commands[b])
-        a = a + 1
-        b = b + 1
-    end while
-end same_order
 
 --  The smallest rectangle holding both, either of which may be empty.
 union: (a: frame.rect, b: frame.rect) -> (both: frame.rect) =
