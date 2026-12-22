@@ -71,8 +71,8 @@ widgets and its drawing commands, and, once `frame.lettering` gives it,
 a third for the bytes of its text runs ([0240]); two accessibility
 snapshots, each a list of nodes and a list of bytes for their names and
 values; and, once `frame.navigation` gives it, the list of delivered
-actions ([0340]).
-Each refusal is
+actions ([0340]). The clips open ([0810]) are no list of the caller's:
+the session holds at most eight of them itself. Each refusal is
 counted in the frame's report, which `start` clears, and
 `frame.clean` is true of a report with nothing refused and a time that
 did not go back. Pinned by `test_a_full_store_refuses`,
@@ -99,17 +99,21 @@ widget that is not focusable has the position `frame.no_order`. Pinned by
 `test_duplicate_and_absent_ids_are_refused` and `test_full_lists_refuse`.
 
 [0140] A drawing command, added by `frame.draw`, names the widget that
-drew it and is a filled or an outlined rectangle in a theme colour given
-by its number, or a run of text, which only `frame.write` adds
-([0240]); `draw` refuses and counts a run of text. A command that does
-not fit in the list is refused and counted (`commands_refused`), and
-the commands before it stand. Pinned by `test_full_lists_refuse`.
+drew it and the rectangle it is shown inside, its clip ([0810]), and is
+a fill, an outline or a line in a theme colour given by its number
+([0800]), or a run of text, which only `frame.write` adds ([0240]);
+`draw` refuses and counts a run of text, and an outline or a line whose
+width is not positive. A command that does not fit in the list is
+refused and counted (`commands_refused`), and the commands before it
+stand. Pinned by `test_full_lists_refuse` and
+`test_clips_nest_within_their_bound`.
 
 [0240] A run of text, added by `frame.write`, is a command that names
 the widget, the box of its pen (its top left the pen's start, as wide as
 the run's advance and as high as its face's line), the rectangle it is
-shown inside, its colour token, its face ([0460]) and where its bytes
-are in the frame's lettering, which `frame.letters` gives (D-127). The
+shown inside, cut by the clips open ([0810]), its colour token, its face
+([0460]), the base direction the platform lays it out in, right to left
+or not, and where its bytes are in the frame's lettering, which `frame.letters` gives (D-127). The
 bytes are copied into the list `frame.lettering` gives, which takes
 effect when the next frame starts, as bindings do ([0310]), and is reset
 with the frame arena; until then every run is refused. A run that does
@@ -117,6 +121,108 @@ not fit in what is left of the lettering is refused whole and counted
 as a command refused. The platform's text system or the panel's glyph
 set draws it (D-8). Pinned by `test_text_runs_and_values` in
 `frame/frame_test.ldn`.
+
+## The drawing list
+
+[0800] A frame's drawing commands are a list a backend replays in
+order, each command over the ones before it: a CPU rasterizer, a
+graphics processor or a vector capture, such as an SVG or PDF
+screenshot, each from the same list (D-14). Coordinates are logical
+units, from the top left, x to the right and y down. Each command stands
+alone: it names its widget, its clip and what it draws. A `fill` paints
+its area. An `outline` strokes its `width` along the inside of its
+area's edges, and never reaches outside the area. A `line` moves a square
+pen `width` on a side, its top left corner from its `start` to its
+`stop`, so a line of width 1 from (0, 5) to (10, 5) covers the
+rectangle (0, 5, 11, 1). A `text` is a run of bytes ([0240]). Widths are
+whole logical units (D-148). Pinned by
+`test_commands_are_clipped_to_their_clip_and_the_viewport` in
+`display/display_test.ldn`.
+
+[0810] Clips (D-146). `frame.clip(s, area)` opens a clip and
+`frame.unclip(s)` closes the one opened last; a command's clip is the
+rectangle it was given, `frame.everywhere` for none, cut by every clip
+open when it is added, and `frame.clipped` gives that cut for any
+rectangle. Clips nest `frame.clip_depth` deep, eight; one opened past
+that is refused, false, and counted in `clips_refused`, a refusal
+([0110]), and every command added while it is open is refused and
+counted in `commands_refused`, so that nothing is drawn where its clip
+could not be kept. `unclip` closes a refused clip as it closes any; with
+none open it is refused and counted in `clips_refused`. The clips open
+when a frame finishes end with it, and each frame starts with none.
+Pinned by `test_clips_nest_within_their_bound` in `frame/frame_test.ldn`.
+
+[0820] Text stays a run (D-8). The list holds a run's bytes, its face,
+its direction and its pen's box, never glyphs or pixels, so a vector
+capture keeps selectable text and each platform shapes the run at the
+frame's scale. A run may mark any pixel of its clip, since glyphs reach
+past the pen's box, and none outside it. Pinned by
+`test_text_stays_runs_at_every_scale` in `widget/picture_test.ldn`,
+which replays the first widgets' form ([0730]), in both directions, at the scales 1, 3/2 and
+2 and finds each run given to the painter as a run, with its bytes, face
+and direction.
+
+[0830] Scale and rounding (D-147). `display.of(s, viewport, scale)` is
+the frame's picture: its commands and lettering, the viewport in logical
+units and one scale for the frame, a ratio of two positive numbers of 16
+bits, whole or fractional (D-10). The backend applies the scale: the
+logical coordinate c is the device coordinate floor(c × scale + ½), the
+nearest pixel with a half rounding up; a rectangle is mapped by its
+edges, so rectangles that meet in logical units meet in pixels with no
+gap and no overlap; a point is mapped by its coordinates; and a stroke's
+width rounds as a coordinate does and is never less than a pixel
+(`display.edge`, `device`, `device_point` and `thickness`). At 3/2 the
+rectangle (0, 0, 1, 1) is (0, 0, 2, 2) in pixels and (1, 0, 1, 1) is
+(2, 0, 1, 2). `display.replay(p, window, painter)` gives each command, in
+the list's order and in device pixels, to the functions of a
+`display.painter` the caller supplies, a run with its bytes and the
+scale; a scale with a term of zero is refused and nothing is painted.
+Pinned by `test_coordinates_round_by_edges` and
+`test_text_stays_runs_at_every_scale`.
+
+[0840] Clipping. What a command shows, `display.shown`, is its extent
+cut by its clip and the viewport: a fill's or an outline's area, a
+line's pen swept from its start to its stop (the box of its two points
+widened by its width to the right and down), or a run's clip. A backend
+marks no pixel outside the device image of what the command shows, cut
+by the window it draws, `display.marks`, which is the clip `replay`
+gives the painter with each command; a command that marks nothing there
+is not given. Pinned by
+`test_commands_are_clipped_to_their_clip_and_the_viewport`.
+
+[0850] Strips. `display.band(p, top, height)` is the band of device rows
+from `top`, `height` high, across the viewport. `display.next(p, after,
+window)` gives the first command at or after `after` that marks a pixel
+in a window, so a display drawn a band at a time walks a strip's
+commands in the list's order with no storage, and `replay` with the band
+as its window draws the strip, each command clipped to it. A command is
+in every strip its marks reach and in no other, so the strips joined
+give every command the frame shows. Pinned by
+`test_strips_of_a_panel_frame` in `widget/picture_test.ldn`, over the
+form ([0730]) on a 128 by 64 panel in eight strips of eight rows.
+
+[0860] Damage (D-149). `display.damage(before, after, out)` is where two
+pictures differ, in logical units inside the viewport, as at most
+`lenof out` rectangles that neither meet nor touch. Each widget's
+commands in `after` are matched in order with the same commands it drew
+in `before`, the same in every field and a run's bytes compared rather
+than where they lie in the lettering (D-7), each to the first such
+command after the last one matched; what a command matched in neither
+picture shows is damaged. Two equal pictures give no damage. When the
+matched commands stand in another order across widgets, when the
+viewports or the scales differ, or when the rectangles do not fit in
+`out`, the damage is the whole viewport, `whole` is true and it is
+`out[0]`, or no rectangle when `out` has no room. `display.copy` keeps a
+picture in the caller's storage for the next frame to be compared with,
+and is refused whole, with no commands, when it does not fit, as
+`display.fits` says beforehand. Pinned by
+`test_damage_between_frames_of_the_form` in `widget/picture_test.ldn`: a
+focus move damages the field and its ring alone, a typed letter only the
+inside of the field, an unchanged frame nothing, and two changes in room
+for one rectangle the whole viewport; and by
+`test_damage_is_matched_by_widget`, `test_runs_are_compared_by_their_bytes`
+and `test_a_copy_outlives_the_frame_or_is_refused` in
+`display/display_test.ldn`.
 
 ## The persistent store
 

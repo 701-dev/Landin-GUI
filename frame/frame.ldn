@@ -14,7 +14,9 @@ public instant: type = distinct u64
 --- The instant after every other: as a wake request, no wake at all.
 public never: instant = instant(0xffffffffffffffff)
 
---- A rectangle in the target's pixels, from its top left corner.
+--- A rectangle in logical units, from its top left corner, x to the
+--- right and y down.  A backend maps it to its device's pixels at the
+--- frame's scale (SPEC.md, "The drawing list").
 public rect: type = struct
     x: i32
     y: i32
@@ -22,22 +24,42 @@ public rect: type = struct
     height: i32
 end rect
 
+--- A point in logical units.
+public point: type = struct
+    x: i32
+    y: i32
+end point
+
+--- The clip of a command drawn with no clip open: the whole range a
+--- rectangle can name, so that only the viewport cuts it.
+public everywhere: rect = (x: -1073741824, y: -1073741824, width: 2147483647,
+                           height: 2147483647)
+
+--- How deep clips nest: a clip opened inside this many is refused.
+public clip_depth: usize = 8
+
 --- A colour of the theme, by its number in the theme's table.
 public token: type = distinct u16
 
---- One drawing command, attributed to the widget that drew it: a
---- filled or an outlined rectangle, or a run of text.  A run is set in
---- the text style `face` with its pen at the top left of `area`, as wide
---- as its advance and as high as its face's line, and only its part
---- inside `clip` is shown.  Its bytes are `at` to `at + length` of the
---- frame's lettering, which `letters` gives.
+--- One drawing command, attributed to the widget that drew it and shown
+--- only inside `clip`: the rectangle it was given, cut by the clips open
+--- in the session when it was added.  `fill` paints `area`.  `outline`
+--- strokes `width` units along the inside of `area`'s edges.  `line`
+--- moves a square pen `width` units on a side, its top left corner from
+--- `start` to `stop`.  `text` is a run set in the text style `face` and laid
+--- out by the platform in the base direction `right_to_left` says, its
+--- pen's box `area` (its top left the pen's start, as wide as its advance
+--- and as high as its face's line); its bytes are `at` to `at + length`
+--- of the frame's lettering, which `letters` gives.
 public command: type = struct
     widget: ident.id
+    clip: rect
     kind: variant
         fill: (area: rect, colour: token) |
-        outline: (area: rect, colour: token) |
-        text: (area: rect, clip: rect, colour: token, face: u16, at: usize,
-               length: usize)
+        outline: (area: rect, colour: token, width: i32) |
+        line: (start: point, stop: point, colour: token, width: i32) |
+        text: (area: rect, colour: token, face: u16, right_to_left: bool,
+               at: usize, length: usize)
     end kind
 end command
 
@@ -185,6 +207,7 @@ public report: type = struct
     actions_refused: u32
     focus_refused: u32
     text_refused: u32
+    clips_refused: u32
     time_back: bool
     retired: u32
 end report
@@ -227,6 +250,9 @@ public session: type = struct
     composed_by: ident.id
     held_keys: [8]u32
     held_count: usize
+    clips: [8]rect
+    clip_count: usize
+    clips_over: usize
 end session
 
 --- A session over the caller's storage: the persistent store, the
@@ -255,7 +281,8 @@ public over: (store: []mut entry, widgets: []mut widget,
          modal: ident.absent(), modal_next: ident.absent(), letters: [],
          next_letters: [], relettered: false, letters_used: 0, lettered: false,
          composing: false, composer: ident.absent(),
-         composed_by: ident.absent(), held_keys: zeroed, held_count: 0)
+         composed_by: ident.absent(), held_keys: zeroed, held_count: 0,
+         clips: zeroed, clip_count: 0, clips_over: 0)
 end over
 
 quiet: () -> (asked: requests) =
@@ -303,6 +330,8 @@ public start: (inout s: session, escaping into s events: []event,
     s.focusable_count = 0
     s.command_count = 0
     s.letters_used = 0
+    s.clip_count = 0
+    s.clips_over = 0
     s.requests = quiet()
     s.building.count = 0
     s.building.text_used = 0
@@ -425,31 +454,106 @@ locate: (s: session, which: ident.id) -> (slot: usize, kept: bool) =
     end for
 end locate
 
---- Append a drawing command, a filled or an outlined rectangle.
---- Refused, and false, outside a frame; refused and counted when the
---- list is full and for a run of text, which only `write` adds, with
+--- Append a drawing command, a fill, an outline or a line, shown inside
+--- its `clip` cut by the clips open (`clip`).  Refused, and false,
+--- outside a frame; refused and counted when the list is full, while a
+--- clip that was refused is open, for an outline or a line whose width
+--- is not positive, and for a run of text, which only `write` adds, with
 --- its bytes.
 public draw: (inout s: session, item: command) -> (drawn: bool) =
     drawn = false
     if not s.open then
         return
     end if
-    mut lettered := false
+    mut fit := true
     match item.kind
         fill(area, colour): begin
         end
-        outline(area, colour): begin
-        end
-        text(area, clip, colour, face, at, length): lettered = true
+        outline(area, colour, width): fit = width > 0
+        line(start, stop, colour, width): fit = width > 0
+        text(area, colour, face, right_to_left, at, length): fit = false
     end match
-    if lettered or s.command_count >= lenof s.commands then
+    if not fit or s.clips_over > 0 or s.command_count >= lenof s.commands then
         s.report.commands_refused = s.report.commands_refused + 1
         return
     end if
-    s.commands[s.command_count] = item
+    mut kept := item
+    kept.clip = cut_by_clips(s, item.clip)
+    s.commands[s.command_count] = kept
     s.command_count = s.command_count + 1
     drawn = true
 end draw
+
+--- Open a clip: until the matching `unclip`, every command is shown only
+--- inside `area` and the clips already open.  Refused, and false,
+--- outside a frame and, counted in `clips_refused`, when `clip_depth`
+--- clips are open; until its `unclip` every command is then refused, so
+--- that nothing is drawn where its clip could not be kept.
+public clip: (inout s: session, area: rect) -> (opened: bool) =
+    opened = false
+    if not s.open then
+        return
+    end if
+    if s.clips_over > 0 or s.clip_count >= clip_depth then
+        s.clips_over = s.clips_over + 1
+        s.report.clips_refused = s.report.clips_refused + 1
+        return
+    end if
+    s.clips[s.clip_count] = cut_by_clips(s, area)
+    s.clip_count = s.clip_count + 1
+    opened = true
+end clip
+
+--- Close the clip opened last, a refused one included.  Refused, and
+--- false, outside a frame and, counted in `clips_refused`, when no clip
+--- is open.  The clips still open when a frame finishes end with it.
+public unclip: (inout s: session) -> (closed: bool) =
+    closed = false
+    if not s.open then
+        return
+    end if
+    if s.clips_over > 0 then
+        s.clips_over = s.clips_over - 1
+        closed = true
+    elsif s.clip_count > 0 then
+        s.clip_count = s.clip_count - 1
+        closed = true
+    else
+        s.report.clips_refused = s.report.clips_refused + 1
+    end if
+end unclip
+
+--- The rectangle a command given `area` is shown inside: `area` cut by
+--- the clips open.
+public clipped: (s: session, area: rect) -> (shown: rect) =
+    shown = cut_by_clips(s, area)
+end clipped
+
+cut_by_clips: (s: session, area: rect) -> (shown: rect) =
+    shown = area
+    if s.clip_count > 0 then
+        shown = meet(area, s.clips[s.clip_count - 1])
+    end if
+end cut_by_clips
+
+--- The part of `area` inside `box`, with no width or height when they
+--- do not meet, computed over 64 bits.
+public meet: (area: rect, box: rect) -> (common: rect) =
+    left := max64(i64(area.x), i64(box.x))
+    top := max64(i64(area.y), i64(box.y))
+    right := min64(i64(area.x) + i64(area.width), i64(box.x) + i64(box.width))
+    bottom := min64(i64(area.y) + i64(area.height), i64(box.y) + i64(box.height))
+    common = (x: i32(left), y: i32(top), width: i32(max64(right - left, 0)),
+              height: i32(max64(bottom - top, 0)))
+end meet
+
+max64: (a: i64, b: i64) -> (most: i64) =
+    most = if a > b then a else b end if
+end max64
+
+min64: (a: i64, b: i64) -> (least: i64) =
+    least = if a < b then a else b end if
+end min64
 
 --- The drawing commands of the frame, in the order they were drawn.
 --- They are the frame arena's: valid until the next frame starts.
@@ -468,20 +572,23 @@ public lettering: (inout s: session, escaping into s text: []mut u8) -> none =
 end lettering
 
 --- Append a text command for the widget `which`: the bytes of `run`,
---- copied into the frame's lettering, set in `face` with its pen at
---- the top left of `area` and shown inside `clip`.  Refused, and
+--- copied into the frame's lettering, set in `face` in the base
+--- direction `right_to_left` says, with its pen at the top left of
+--- `area` and shown inside `clip` cut by the clips open.  Refused, and
 --- false, outside a frame; refused whole and counted as a command
---- refused before lettering takes effect, when the commands are full
---- and when the run does not fit in what is left of the lettering; the
---- commands before it stand.
+--- refused before lettering takes effect, while a clip that was refused
+--- is open, when the commands are full and when the run does not fit in
+--- what is left of the lettering; the commands before it stand.
 public write: (inout s: session, which: ident.id, area: rect, clip: rect,
-               colour: token, face: u16, run: []u8) -> (drawn: bool) =
+               colour: token, face: u16, right_to_left: bool, run: []u8)
+              -> (drawn: bool) =
     drawn = false
     if not s.open then
         return
     end if
     at := s.letters_used
-    if not s.lettered or s.command_count >= lenof s.commands or lenof run > lenof s.letters - at then
+    if not s.lettered or s.clips_over > 0 or s.command_count >= lenof s.commands or
+      lenof run > lenof s.letters - at then
         s.report.commands_refused = s.report.commands_refused + 1
         return
     end if
@@ -489,9 +596,10 @@ public write: (inout s: session, which: ident.id, area: rect, clip: rect,
         s.letters[at + index] = run[index]
     end for
     s.letters_used = at + lenof run
-    s.commands[s.command_count] = (widget: which,
-                                   kind: text(area: area, clip: clip, colour: colour,
-                                              face: face, at: at, length: lenof run))
+    s.commands[s.command_count] = (widget: which, clip: cut_by_clips(s, clip),
+                                   kind: text(area: area, colour: colour, face: face,
+                                              right_to_left: right_to_left, at: at,
+                                              length: lenof run))
     s.command_count = s.command_count + 1
     drawn = true
 end write
@@ -729,5 +837,6 @@ public clean: (seen: report) -> (yes: bool) =
           seen.commands_refused == 0 and seen.nodes_refused == 0 and
           seen.names_cut == 0 and seen.requests_refused == 0 and
           seen.actions_refused == 0 and seen.focus_refused == 0 and
-          seen.text_refused == 0 and not seen.time_back
+          seen.text_refused == 0 and seen.clips_refused == 0 and
+          not seen.time_back
 end clean

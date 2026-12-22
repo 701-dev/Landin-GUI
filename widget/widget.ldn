@@ -109,11 +109,11 @@ public button: (inout s: frame.session, st: style, which: ident.id, parent: iden
         inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
         strike(s, st, which, area, clip, seen, x, y, cut.width, lh, ink)
     else
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: theme.token_chrome)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: area, colour: theme.token_chrome)))
         held := has(flags, frame.state_pressed)
         bevel(s, st, which, area, held)
         edge := if enabled then theme.token_outline else theme.token_disabled end if
-        _ = frame.draw(s, (widget: which, kind: frame.outline(area: area, colour: edge)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: area, colour: edge, width: 1)))
         mut focus_from := 1
         if default then
             ring(s, which, area, 2, st.sizes.default_ring, theme.token_outline)
@@ -170,11 +170,11 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
         _ = theme.panel_draw(s, which, area, seen)
         ink := panel_text(seen, enabled)
         if side > 0 then
-            _ = frame.draw(s, (widget: which, kind: frame.outline(area: place(st, box, area), colour: ink)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: place(st, box, area), colour: ink, width: 1)))
         end if
         if seen.box == theme.glyph_box_mark and side > 0 then
             mark := if side >= 5 then theme.grow(box, -2) else box end if
-            _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, mark, area), colour: ink)))
         end if
         inscribe(s, st, which, area, x, y, clip, face, ink, name, cut.shown, cut.elided)
         strike(s, st, which, area, clip, seen, x, y, cut.width, lh, ink)
@@ -184,12 +184,12 @@ public checkbox: (inout s: frame.session, st: style, which: ident.id, parent: id
         edge := if enabled then theme.token_outline else theme.token_disabled end if
         placed := place(st, box, area)
         if side > 0 then
-            _ = frame.draw(s, (widget: which, kind: frame.fill(area: placed, colour: well)))
-            _ = frame.draw(s, (widget: which, kind: frame.outline(area: placed, colour: edge)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: placed, colour: well)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: placed, colour: edge, width: 1)))
         end if
         if now and side > 2 * larger(side / 4, 2) then
             mark := theme.grow(box, -larger(side / 4, 2))
-            _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, mark, area), colour: ink)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, mark, area), colour: ink)))
         end if
         if has(flags, frame.state_focused) then
             ring(s, which, area, 1, st.sizes.focus_indicator, theme.token_focus)
@@ -314,13 +314,13 @@ inscribe: (inout s: frame.session, st: style, which: ident.id, area: frame.rect,
         run := text[0..<shown]
         wide := m.advance(m.state, face, run)
         box: frame.rect = (x: pen, y: y, width: wide, height: lh)
-        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), run)
+        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), st.direction == layout.right_to_left, run)
         pen = pen + wide
     end if
     if elided then
         wide := m.advance(m.state, face, measure.ellipsis)
         box: frame.rect = (x: pen, y: y, width: wide, height: lh)
-        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), measure.ellipsis)
+        _ = frame.write(s, which, place(st, box, area), seen, colour, u16(face), st.direction == layout.right_to_left, measure.ellipsis)
     end if
 end inscribe
 
@@ -343,7 +343,7 @@ strike: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, c
         rule: frame.rect = (x: x, y: y + lh / 2, width: width, height: 1)
         shown := layout.intersect(place(st, rule, area), place(st, clip, area))
         if shown.width > 0 and shown.height > 0 then
-            _ = frame.draw(s, (widget: which, kind: frame.fill(area: shown, colour: ink)))
+            _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: shown, colour: ink)))
         end if
     end if
 end strike
@@ -368,10 +368,10 @@ bevel: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, he
     head: frame.rect = (x: inner.x, y: inner.y, width: 1, height: inner.height)
     bottom: frame.rect = (x: inner.x, y: inner.y + inner.height - 1, width: inner.width, height: 1)
     tail: frame.rect = (x: inner.x + inner.width - 1, y: inner.y, width: 1, height: inner.height)
-    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, top, area), colour: lit)))
-    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, head, area), colour: lit)))
-    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, bottom, area), colour: dark)))
-    _ = frame.draw(s, (widget: which, kind: frame.fill(area: place(st, tail, area), colour: dark)))
+    _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, top, area), colour: lit)))
+    _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, head, area), colour: lit)))
+    _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, bottom, area), colour: dark)))
+    _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: place(st, tail, area), colour: dark)))
 end bevel
 
 --  A ring `count` pixels thick around `area`, its innermost outline
@@ -379,7 +379,7 @@ end bevel
 ring: (inout s: frame.session, which: ident.id, area: frame.rect, offset: i32, count: i32,
        colour: frame.token) -> none =
     for step in 0..<count do
-        _ = frame.draw(s, (widget: which, kind: frame.outline(area: theme.grow(area, offset + step), colour: colour)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: theme.grow(area, offset + step), colour: colour, width: 1)))
     end for
 end ring
 

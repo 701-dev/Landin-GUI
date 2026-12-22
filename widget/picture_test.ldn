@@ -1,0 +1,341 @@
+--  refine test runs each test_ routine of this file.  The first widgets' form as a
+--  backend sees it (SPEC.md, "The drawing list"): its list replayed at
+--  three scales with its text still runs, the damage between two of
+--  its frames, and a 128 by 64 panel's frame sliced into strips.  The
+--  form, the stub measure and the keys are `form_test.ldn`'s and
+--  `widget_test.ldn`'s; the painter here records what it is given.
+import core/test
+import dev701/gui/display
+import dev701/gui/frame
+import dev701/gui/ident
+import dev701/gui/layout
+import dev701/gui/theme
+
+typed_a: [1]frame.event = [(kind: frame.commit(text: "A"))]
+
+--  One call a painter was given, in device pixels.  `kind` is 1 for a
+--  fill, 2 an outline, 3 a line and 4 a run, whose bytes are `at` to
+--  `at + length` of the recorder's text.
+call: type = struct
+    kind: u8
+    which: ident.id
+    area: frame.rect
+    clip: frame.rect
+    width: i32
+    face: u16
+    right_to_left: bool
+    at: usize
+    length: usize
+    numerator: u16
+    denominator: u16
+end call
+
+recorder: type = struct
+    calls: [64]call
+    count: usize
+    text: [256]u8
+    used: usize
+end recorder
+
+--  Record a call; past the recorder's room it is counted and dropped.
+note: (state: ptr mut u8, made: call) -> none =
+    r: ptr mut recorder = ptr(usize(state))
+    if r.val.count < 64 then
+        r.val.calls[r.val.count] = made
+    end if
+    r.val.count = r.val.count + 1
+end note
+
+blank_call: (kind: u8, which: ident.id, area: frame.rect, clip: frame.rect) -> (made: call) =
+    made = (kind: kind, which: which, area: area, clip: clip, width: 0, face: 0,
+            right_to_left: false, at: 0, length: 0, numerator: 0, denominator: 0)
+end blank_call
+
+record_fill: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+              colour: frame.token) -> (done: bool) =
+    note(state, blank_call(1, which, area, clip))
+    done = true
+end record_fill
+
+record_outline: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+                 colour: frame.token, width: i32) -> (done: bool) =
+    mut made := blank_call(2, which, area, clip)
+    made.width = width
+    note(state, made)
+    done = true
+end record_outline
+
+record_line: (state: ptr mut u8, which: ident.id, start: frame.point, stop: frame.point,
+              clip: frame.rect, colour: frame.token, width: i32) -> (done: bool) =
+    mut made := blank_call(3, which, (x: start.x, y: start.y, width: stop.x - start.x, height: stop.y - start.y), clip)
+    made.width = width
+    note(state, made)
+    done = true
+end record_line
+
+record_text: (state: ptr mut u8, which: ident.id, area: frame.rect, clip: frame.rect,
+              colour: frame.token, face: u16, right_to_left: bool, bytes: []u8,
+              k: display.scale) -> (done: bool) =
+    r: ptr mut recorder = ptr(usize(state))
+    mut made := blank_call(4, which, area, clip)
+    made.face = face
+    made.right_to_left = right_to_left
+    made.numerator = k.numerator
+    made.denominator = k.denominator
+    made.at = r.val.used
+    made.length = lenof bytes
+    if lenof bytes <= 256 - r.val.used then
+        for byte, index in bytes do
+            r.val.text[r.val.used + index] = byte
+        end for
+        r.val.used = r.val.used + lenof bytes
+    end if
+    note(state, made)
+    done = true
+end record_text
+
+recording: (state: ptr mut u8) -> (paint: display.painter from state) =
+    paint = (fill: record_fill, outline: record_outline, line: record_line, text: record_text,
+             state: state)
+end recording
+
+--  Whether `inner` lies inside `outer`.
+within: (inner: frame.rect, outer: frame.rect) -> (yes: bool) =
+    yes = inner.x >= outer.x and inner.y >= outer.y and
+          inner.x + inner.width <= outer.x + outer.width and
+          inner.y + inner.height <= outer.y + outer.height
+end within
+
+--  Whether two rectangles share a pixel.
+overlap: (a: frame.rect, b: frame.rect) -> (yes: bool) =
+    yes = a.x < b.x + b.width and b.x < a.x + a.width and a.y < b.y + b.height and
+          b.y < a.y + a.height
+end overlap
+
+--  Replay `p` at `k` and hold each call against the command it came
+--  from: every command painted once, in order, each rectangle mapped by
+--  the rounding rule, each clip inside the device viewport, and each
+--  run still a run, with its bytes, face and direction.
+replayed_at: (inout each: test.case, p: display.picture, k: display.scale, rtl: bool) -> none =
+    mut r: recorder = zeroed
+    mut q := p
+    q.scale = k
+    done := display.replay(q, display.whole(q), recording(ptr(usize(addr r))))
+    test.check(each, not done.refused, "the scale is valid")
+    test.equal_u64(each, u64(done.painted), u64(lenof p.commands))
+    test.equal_u64(each, u64(r.count), u64(lenof p.commands))
+    mut runs: usize = 0
+    for item, index in p.commands do
+        made := r.calls[index]
+        test.check(each, made.which == item.widget, "each call keeps its widget, in order")
+        test.check(each, within(made.clip, display.whole(q)), "and is clipped to the viewport")
+        match item.kind
+            frame.fill(area, colour): test.check(each, made.kind == 1 and same(made.area, display.device(area, k)), "a fill is mapped by its edges")
+            frame.outline(area, colour, width): test.check(each, made.kind == 2 and same(made.area, display.device(area, k)) and made.width == display.thickness(width, k), "an outline by its edges and its width")
+            frame.line(start, stop, colour, width): test.check(each, made.kind == 3, "a line is a line")
+            frame.text(area, colour, face, right_to_left, at, length): begin
+                runs = runs + 1
+                test.check(each, made.kind == 4, "a run is still a run")
+                test.check(each, same(made.area, display.device(area, k)), "its box mapped by its edges")
+                test.check(each, made.face == face and made.right_to_left == rtl and right_to_left == rtl, "with its face and direction")
+                test.check(each, made.numerator == k.numerator and made.denominator == k.denominator, "and the frame's scale")
+                test.equal_bytes(each, r.text[made.at..<made.at + made.length], p.letters[at..<at + length])
+            end
+        end match
+    end for
+    test.check(each, runs >= 4, "the form's text is runs")
+end replayed_at
+
+host_session_test: (inout each: test.case, way: layout.direction) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, way)
+    view: frame.rect = (x: 0, y: 0, width: 320, height: 200)
+    mut store: [8]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [64]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    form(s, st, view, tab, 1, true, e, kept, out)
+    form(s, st, view, typed_jo, 2, true, e, kept, out)
+    test.check(each, frame.clean(s.report), "nothing was refused")
+    p := display.of(s, view, display.by(1, 1))
+    rtl := way == layout.right_to_left
+    replayed_at(each, p, display.by(1, 1), rtl)
+    replayed_at(each, p, display.by(3, 2), rtl)
+    replayed_at(each, p, display.by(2, 1), rtl)
+    --  The field's surface, (41, 7, 272, 24) left to right, at each
+    --  scale: at 3/2 its edges 61.5, 10.5, 469.5 and 46.5 round up.
+    if not rtl then
+        field := out[1].area
+        test.check(each, same(display.device(field, display.by(1, 1)), field), "at 1 the pixels are the units")
+        test.check(each, same(display.device(field, display.by(3, 2)), (x: 62, y: 11, width: 408, height: 36)), "at 3/2 each edge rounds a half up")
+        test.check(each, same(display.device(field, display.by(2, 1)), (x: 82, y: 14, width: 544, height: 48)), "at 2 every unit is two pixels")
+    end if
+end host_session_test
+
+test_text_stays_runs_at_every_scale: (inout each: test.case) -> none =
+    host_session_test(each, layout.left_to_right)
+    host_session_test(each, layout.right_to_left)
+end test_text_stays_runs_at_every_scale
+
+--  The damage from the picture `kept` to the session's frame, into
+--  `out`.
+damage_since: (s: frame.session, kept: display.picture, view: frame.rect, out: []mut frame.rect)
+              -> (count: usize, whole: bool) =
+    now := display.of(s, view, display.by(1, 1))
+    found := display.damage(kept, now, out)
+    count = found.count
+    whole = found.whole
+end damage_since
+
+test_damage_between_frames_of_the_form: (inout each: test.case) -> none =
+    mut cell: u8 = 8
+    st := host_style(addr cell, layout.left_to_right)
+    view: frame.rect = (x: 0, y: 0, width: 320, height: 200)
+    mut store: [8]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [64]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, desktop, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    --  The last frame's list, kept in storage of the caller's.
+    mut was: [64]frame.command = zeroed
+    mut was_letters: [64]u8 = zeroed
+    mut rects: [4]frame.rect = zeroed
+    mut one: [1]frame.rect = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    field := out[1].area
+    agree := out[2].area
+    send := out[3].area
+    mut before := display.copy(display.of(s, view, display.by(1, 1)), was, was_letters)
+    test.equal_u64(each, u64(lenof before.commands), u64(lenof frame.commands(s)))
+    --  An unchanged frame gives no damage.
+    form(s, st, view, no_events, 1, true, e, kept, out)
+    unchanged := damage_since(s, before, view, rects)
+    test.equal_u64(each, u64(unchanged.count), 0)
+    test.check(each, not unchanged.whole, "and not the viewport")
+    --  A focus move: Tab rings the field, and only the field is damaged,
+    --  where its ring now is.
+    form(s, st, view, tab, 2, true, e, kept, out)
+    moved := damage_since(s, before, view, rects)
+    test.equal_u64(each, u64(moved.count), 1)
+    test.check(each, not moved.whole, "a focus move is not the whole viewport")
+    test.check(each, same(rects[0], theme.grow(field, st.sizes.focus_indicator)), "the field and its ring are damaged")
+    test.check(each, not overlap(rects[0], agree) and not overlap(rects[0], send), "and not the check box or the button")
+    before = display.copy(display.of(s, view, display.by(1, 1)), was, was_letters)
+    --  A typed letter damages the inside of the field alone.
+    form(s, st, view, typed_a, 3, true, e, kept, out)
+    test.equal_bytes(each, value(e), "A")
+    typed := damage_since(s, before, view, rects)
+    test.equal_u64(each, u64(typed.count), 1)
+    test.check(each, within(rects[0], field) and rects[0].width > 0, "a typed letter damages inside the field")
+    before = display.copy(display.of(s, view, display.by(1, 1)), was, was_letters)
+    --  Focus moves on to the check box: two rectangles apart, the
+    --  field's ring and the check box's.
+    form(s, st, view, tab, 4, true, e, kept, out)
+    apart := damage_since(s, before, view, rects)
+    test.equal_u64(each, u64(apart.count), 2)
+    test.check(each, not apart.whole, "two rectangles fit in four")
+    test.check(each, (within(theme.grow(field, st.sizes.focus_indicator), rects[0]) and within(theme.grow(agree, st.sizes.focus_indicator), rects[1])) or
+               (within(theme.grow(field, st.sizes.focus_indicator), rects[1]) and within(theme.grow(agree, st.sizes.focus_indicator), rects[0])), "each widget's ring is damaged")
+    --  The same two in room for one overflow: the damage is the whole
+    --  viewport.
+    over := damage_since(s, before, view, one)
+    test.check(each, over.whole and over.count == 1, "an overflowing set is the viewport")
+    test.check(each, same(one[0], view), "the whole viewport")
+end test_damage_between_frames_of_the_form
+
+test_strips_of_a_panel_frame: (inout each: test.case) -> none =
+    mut cell: u8 = 6
+    st := panel_style(addr cell)
+    view: frame.rect = (x: 0, y: 0, width: 128, height: 64)
+    mut store: [8]frame.entry = zeroed
+    mut roster: [8]frame.widget = zeroed
+    mut drawn: [48]frame.command = zeroed
+    mut nodes_a: [8]frame.node = zeroed
+    mut text_a: [64]u8 = zeroed
+    mut nodes_b: [8]frame.node = zeroed
+    mut text_b: [64]u8 = zeroed
+    mut letters: [64]u8 = zeroed
+    mut done: [8]frame.deed = zeroed
+    mut s := frame.over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    frame.navigation(s, panel_keys, done)
+    frame.lettering(s, letters)
+    mut value_bytes: [16]u8 = zeroed
+    mut preedit_bytes: [8]u8 = zeroed
+    mut e := editing(value_bytes, preedit_bytes)
+    mut kept: model = (checked: false, sent: 0, submitted: 0)
+    mut out: [4]layout.slot = zeroed
+    form(s, st, view, no_events, 0, true, e, kept, out)
+    form(s, st, view, panel_down, 1, true, e, kept, out)
+    form(s, st, view, keypad_ada, 2, true, e, kept, out)
+    p := display.of(s, view, display.by(1, 1))
+    test.check(each, same(display.whole(p), view), "the panel's pixels are its units")
+    count := lenof p.commands
+    test.check(each, count > 8, "the frame has commands")
+    --  Eight strips of eight rows.  Each strip's commands come in the
+    --  order of the list, each touching the strip; joined, the strips
+    --  give every command of the frame, and each command is in every
+    --  strip its rows reach and in no other.
+    mut joined: [48]bool = zeroed
+    mut last: usize = 0
+    for strip in usize(0)..<8 do
+        window := display.band(p, i32(strip) * 8, 8)
+        test.check(each, same(window, (x: 0, y: i32(strip) * 8, width: 128, height: 8)), "a band is a strip of rows")
+        mut first := true
+        mut found := display.next(p, 0, window)
+        while found.found do
+            test.check(each, first or found.index > last, "in the order of the list")
+            area := display.shown(p.commands[found.index], view)
+            test.check(each, overlap(area, window), "each touching the strip")
+            joined[found.index] = true
+            last = found.index
+            first = false
+            found = display.next(p, found.index + 1, window)
+        end while
+        for index in usize(0)..<count do
+            area := display.shown(p.commands[index], view)
+            test.check(each, display.touches(p, index, window) == overlap(area, window), "a command is in the strips its rows reach")
+        end for
+        --  Replayed, a strip gives each command clipped to its rows.
+        mut r: recorder = zeroed
+        replayed := display.replay(p, window, recording(ptr(usize(addr r))))
+        mut expected: usize = 0
+        for index in usize(0)..<count do
+            if display.touches(p, index, window) then
+                expected = expected + 1
+            end if
+        end for
+        test.equal_u64(each, u64(replayed.painted), u64(expected))
+        for index in usize(0)..<r.count do
+            test.check(each, within(r.calls[index].clip, window), "a strip's calls are clipped to its rows")
+        end for
+    end for
+    for index in usize(0)..<count do
+        test.check(each, joined[index], "every command of the frame is in a strip")
+    end for
+end test_strips_of_a_panel_frame

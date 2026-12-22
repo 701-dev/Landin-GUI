@@ -425,7 +425,7 @@ the items that need them wait, and the headless items go on meanwhile.
 
 ### R4.10 — A backend-agnostic drawing contract, clipping, damage and strips
 
-Status: active
+Status: complete
 Depends on: R3.40
 Review: required
 
@@ -450,6 +450,16 @@ with its text still runs, nested clips and their refusal, damage between
 two frames of R3.40's form (a focus move, a typed letter, an unchanged
 frame giving none, an overflowing set giving the viewport), and the
 strips of a 128 by 64 frame whose commands joined are the frame's.
+
+Done: module `display`: a picture (commands, lettering, viewport, one
+rational scale) replayed to a caller's painter in pixels by edges, a
+half up; clipping to clip and viewport; strips by device rows; damage
+matched per widget, command by command, in caller storage or the whole
+viewport; copies. `frame` gives each command its clip, nested eight
+deep and refused past it, outlines and lines with a width, and runs
+with a direction. `SPEC.md` [0800] to [0860]; D-146 to D-149;
+`display_test.ldn` five cases, `picture_test.ldn` three,
+`test_clips_nest_within_their_bound`.
 
 ### R4.20 — Software renderers: a one-bit panel in strips and RGBA over caller storage
 

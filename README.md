@@ -5,12 +5,14 @@ A library for graphical user interfaces written in
 a 128 by 64 monochrome panel on a microcontroller at one end, and
 Windows, macOS, Linux and the browser at the other.
 
-**Status: begun, not usable.** The package builds and holds six
+**Status: begun, not usable.** The package builds and holds seven
 modules: widget identity, the frame's lifecycle over bounded storage
 with focus and navigation by keys or an encoder, layout, the boundary
-through which the caller measures text, the theme's tokens, and the
+through which the caller measures text, the theme's tokens, the
 first widgets, a label, a button, a check box and a single-line text
-field, run headless in tests. There is no window yet.
+field, run headless in tests, and the drawing list as a backend
+replays it, at any scale, in strips, with the damage between frames.
+There is no window yet.
 [What the product does today](docs/capabilities.md) is the full list.
 
 ## What it is to become

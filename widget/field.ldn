@@ -193,8 +193,8 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
         _ = theme.panel_draw(s, which, area, look)
     else
         edge := if enabled then theme.token_outline else theme.token_disabled end if
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: theme.token_surface)))
-        _ = frame.draw(s, (widget: which, kind: frame.outline(area: area, colour: edge)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: area, colour: theme.token_surface)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: area, colour: edge, width: 1)))
         if focused_now then
             ring(s, which, area, 1, st.sizes.focus_indicator, theme.token_focus)
         end if
@@ -207,19 +207,19 @@ public field: (inout s: frame.session, st: style, which: ident.id, parent: ident
     total := wide_before + wide_composed + wide_after
     if st.profile == profile_panel and look.label == theme.label_struck and total > 0 then
         rule: frame.rect = (x: pen, y: ty + lh / 2, width: total, height: 1)
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: layout.intersect(place(st, rule, area), seen_clip),
-                                                           colour: ink)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: layout.intersect(place(st, rule, area), seen_clip),
+                                                                                   colour: ink)))
     end if
     if e.preedit_length > 0 then
         under: frame.rect = (x: pen + wide_before, y: ty + lh - 1, width: wide_composed, height: 1)
         shown := layout.intersect(place(st, under, area), seen_clip)
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: shown, colour: ink)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: shown, colour: ink)))
     end if
     caret: frame.rect = (x: caret_x, y: ty, width: st.sizes.caret, height: lh)
     placed_caret := place(st, caret, area)
     if focused_now then
-        _ = frame.draw(s, (widget: which, kind: frame.fill(area: layout.intersect(placed_caret, seen_clip),
-                                                           colour: ink)))
+        _ = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: layout.intersect(placed_caret, seen_clip),
+                                                                                   colour: ink)))
         _ = frame.compose(s, which, placed_caret, e.preedit_length > 0)
     end if
     if frame.describe(s, which, parent, frame.role_text_field, flags, area, name) then
@@ -365,5 +365,5 @@ run: (inout s: frame.session, st: style, which: ident.id, area: frame.rect, clip
         return
     end if
     box: frame.rect = (x: x, y: y, width: wide, height: line_of(st, face))
-    _ = frame.write(s, which, place(st, box, area), clip, colour, u16(face), text)
+    _ = frame.write(s, which, place(st, box, area), clip, colour, u16(face), st.direction == layout.right_to_left, text)
 end run

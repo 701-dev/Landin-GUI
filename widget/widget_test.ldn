@@ -225,8 +225,10 @@ drew: (s: frame.session, which: ident.id, filled: bool, area: frame.rect, colour
         if item.widget == which then
             match item.kind
                 frame.fill(at, ink): yes = yes or (filled and same(at, area) and ink == colour)
-                frame.outline(at, ink): yes = yes or (not filled and same(at, area) and ink == colour)
-                frame.text(at, clip, ink, face, first, length): begin
+                frame.outline(at, ink, thick): yes = yes or (not filled and same(at, area) and ink == colour)
+                frame.line(start, stop, ink, thick): begin
+                end
+                frame.text(at, ink, face, rtl, first, length): begin
                 end
             end match
         end if
@@ -242,9 +244,11 @@ wrote: (s: frame.session, which: ident.id, bytes: []u8, colour: frame.token) -> 
             match item.kind
                 frame.fill(at, ink): begin
                 end
-                frame.outline(at, ink): begin
+                frame.outline(at, ink, thick): begin
                 end
-                frame.text(at, clip, ink, face, first, length): begin
+                frame.line(start, stop, ink, thick): begin
+                end
+                frame.text(at, ink, face, rtl, first, length): begin
                     if ink == colour and length == lenof bytes then
                         mut equal := true
                         for byte, index in bytes do
@@ -267,12 +271,14 @@ first_run: (s: frame.session, which: ident.id) -> (area: frame.rect, clip: frame
             match item.kind
                 frame.fill(at, ink): begin
                 end
-                frame.outline(at, ink): begin
+                frame.outline(at, ink, thick): begin
                 end
-                frame.text(at, shown, ink, face, first, length): begin
+                frame.line(start, stop, ink, thick): begin
+                end
+                frame.text(at, ink, face, rtl, first, length): begin
                     if area.height == 0 then
                         area = at
-                        clip = shown
+                        clip = item.clip
                     end if
                 end
             end match
@@ -741,8 +747,9 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     for item in frame.commands(s) do
         match item.kind
             frame.fill(at, ink): test.check(each, at.x >= 10 and at.y >= 10 and at.x + at.width <= 14 and at.y + at.height <= 14, "a fill inside the box")
-            frame.outline(at, ink): test.check(each, at.x >= 10 and at.y >= 10 and at.x + at.width <= 14 and at.y + at.height <= 14, "an outline inside the box")
-            frame.text(at, clip, ink, face, first, length): test.check(each, clip.x >= 10 and clip.x + clip.width <= 14, "text shown inside the box")
+            frame.outline(at, ink, thick): test.check(each, at.x >= 10 and at.y >= 10 and at.x + at.width <= 14 and at.y + at.height <= 14, "an outline inside the box")
+            frame.line(start, stop, ink, thick): test.failure(each, "no line is drawn")
+            frame.text(at, ink, face, rtl, first, length): test.check(each, item.clip.x >= 10 and item.clip.x + item.clip.width <= 14, "text shown inside the box")
         end match
     end for
     --  On the panel, a disabled field with glyphs below seven pixels is
@@ -766,8 +773,10 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     for item in frame.commands(s) do
         match item.kind
             frame.fill(at, ink): test.check(each, at.width >= 0 and at.height >= 0, "no fill of negative size")
-            frame.outline(at, ink): test.check(each, at.width > 0 and at.height > 0, "no outline of negative size")
-            frame.text(at, clip, ink, face, first, length): begin
+            frame.outline(at, ink, thick): test.check(each, at.width > 0 and at.height > 0, "no outline of negative size")
+            frame.line(start, stop, ink, thick): begin
+            end
+            frame.text(at, ink, face, rtl, first, length): begin
             end
         end match
     end for
@@ -779,8 +788,9 @@ test_small_boxes_and_struck_text: (inout each: test.case) -> none =
     for item in frame.commands(s) do
         match item.kind
             frame.fill(at, ink): test.check(each, at.y >= 20 and at.y + at.height <= 21, "a fill inside the flat button")
-            frame.outline(at, ink): test.check(each, at.y >= 20 and at.y + at.height <= 21, "an outline inside it")
-            frame.text(at, clip, ink, face, first, length): test.check(each, clip.height >= 0 and clip.y >= 20 and clip.y + clip.height <= 21, "text shown inside it")
+            frame.outline(at, ink, thick): test.check(each, at.y >= 20 and at.y + at.height <= 21, "an outline inside it")
+            frame.line(start, stop, ink, thick): test.failure(each, "no line is drawn")
+            frame.text(at, ink, face, rtl, first, length): test.check(each, item.clip.height >= 0 and item.clip.y >= 20 and item.clip.y + item.clip.height <= 21, "text shown inside it")
         end match
     end for
 end test_small_boxes_and_struck_text

@@ -91,8 +91,9 @@ inside_view: (s: frame.session, view: frame.rect) -> (yes: bool) =
     for item in frame.commands(s) do
         match item.kind
             frame.fill(at, ink): yes = yes and contains(view, at)
-            frame.outline(at, ink): yes = yes and contains(view, at)
-            frame.text(at, clip, ink, face, first, length): yes = yes and contains(view, clip)
+            frame.outline(at, ink, thick): yes = yes and contains(view, at)
+            frame.line(start, stop, ink, thick): yes = yes and contains(view, item.clip)
+            frame.text(at, ink, face, rtl, first, length): yes = yes and contains(view, item.clip)
         end match
     end for
 end inside_view

@@ -33,15 +33,17 @@ becomes a history.
   asked, refuses when full without evicting, keeps each focusable
   widget's parent and position, and retires records after a chosen
   number of absent frames ([0150] to [0180]).
-- Each frame gives its drawing commands (filled and outlined rectangles
-  in a theme colour's number, and runs of text whose bytes are copied
-  into caller storage), a wake time, a composition and a focus request,
+- Each frame gives its drawing commands (fills, outlines and lines with
+  a width in a theme colour's number, and runs of text whose bytes are
+  copied into caller storage, each with its direction), each shown
+  inside its own clip, cut by clips that nest eight deep and are refused
+  past that, a wake time, a composition and a focus request,
   and a report counting every refusal ([0140], [0190] to [0210],
-  [0240]).
+  [0240], [0800], [0810]).
 - An accessibility snapshot of roles, states, rectangles, names and a
   text field's value is shown from one frame's finish to the next's,
   apart from the frame's storage ([0220] to [0250]).
-- Shown by `refine test`, module `frame`, sixteen cases in
+- Shown by `refine test`, module `frame`, seventeen cases in
   `frame_test.ldn`.
 
 ## Focus
@@ -124,9 +126,25 @@ becomes a history.
   Shown by `refine test`, module `widget`, thirteen cases in
   `widget_test.ldn` and three in `form_test.ldn`.
 
+## The drawing list
+
+- A frame's picture, its commands, lettering, viewport and one scale,
+  whole or fractional, is replayed in order to a painter the caller
+  supplies, in device pixels by one rounding rule, each command clipped
+  to what it shows, each run still a run of bytes with its face and
+  direction (`SPEC.md` [0800] to [0840]).
+- The commands that touch a band of device rows, in order and with no
+  storage, so a display can be drawn a strip at a time ([0850]).
+- The damage between two frames, matched by widget id, as rectangles in
+  caller storage or the whole viewport, with a copy that keeps the last
+  frame's picture in caller storage ([0860]).
+- Shown by `refine test`, module `display`, five cases, and
+  `picture_test.ldn` in module `widget`, three cases over the form.
+  Nothing is rasterized yet.
+
 ## What does not exist yet
 
-No window and no text system: the widgets run headless, and their
-drawing commands, snapshots and requests are read by tests, not by a
-platform. The caret over text of mixed direction is not the platform's
+No window, no text system and no rasterizer: the widgets run headless,
+and their drawing commands, snapshots and requests are read by tests,
+not by a platform. The caret over text of mixed direction is not the platform's
 yet. [The roadmap](../ROADMAP.md) holds that work.

@@ -40,3 +40,7 @@ A decision is a rule that was a choice: what was chosen, the alternative, and wh
 | [D-128](decisions/D-128.md) | The input method's commit and preedit are events, and keys wait while a composition is open | yes |
 | [D-129](decisions/D-129.md) | A pointer event is the primary button's edge, and arming is kept in the widget's record | yes |
 | [D-130](decisions/D-130.md) | The caret moves over boundaries the caller's measure gives | yes |
+| [D-146](decisions/D-146.md) | Every drawing command carries its own clip, and clips nest in the session within a fixed bound | yes |
+| [D-147](decisions/D-147.md) | Coordinates are logical with one rational scale per frame, mapped to pixels by edges, a half rounding up | yes |
+| [D-148](decisions/D-148.md) | Strokes lie inside their area or under a square pen, so every extent is whole units | yes |
+| [D-149](decisions/D-149.md) | Damage matches each widget's commands in order and falls back to the whole viewport | yes |

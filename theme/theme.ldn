@@ -321,21 +321,21 @@ public panel_draw: (inout s: frame.session, which: ident.id, area: frame.rect,
                     seen: look) -> (drawn: bool) =
     drawn = true
     if seen.inverted then
-        drawn = frame.draw(s, (widget: which, kind: frame.fill(area: area, colour: token_highlight))) and drawn
+        drawn = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.fill(area: area, colour: token_highlight))) and drawn
     end if
     if seen.framed then
         edge := if seen.inset then grow(area, -1) else area end if
         ink := if seen.inverted then token_highlight_text else token_outline end if
         if edge.width > 0 and edge.height > 0 then
-            drawn = frame.draw(s, (widget: which, kind: frame.outline(area: edge, colour: ink))) and drawn
+            drawn = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: edge, colour: ink, width: 1))) and drawn
         end if
     end if
     if seen.ring then
-        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, 1), colour: token_outline))) and drawn
+        drawn = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: grow(area, 1), colour: token_outline, width: 1))) and drawn
     end if
     if seen.rule then
         apart := if seen.ring then 3 else 2 end if
-        drawn = frame.draw(s, (widget: which, kind: frame.outline(area: grow(area, apart), colour: token_focus))) and drawn
+        drawn = frame.draw(s, (widget: which, clip: frame.everywhere, kind: frame.outline(area: grow(area, apart), colour: token_focus, width: 1))) and drawn
     end if
 end panel_draw
 

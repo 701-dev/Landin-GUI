@@ -43,8 +43,10 @@ paint: (inout c: canvas, s: frame.session) -> none =
     for item in frame.commands(s) do
         match item.kind
             frame.fill(area, colour): fill_rect(c, area, panel_ink(colour))
-            frame.outline(area, colour): outline_rect(c, area, panel_ink(colour))
-            frame.text(area, clip, colour, face, at, length): begin
+            frame.outline(area, colour, thick): outline_rect(c, area, panel_ink(colour))
+            frame.line(start, stop, colour, thick): begin
+            end
+            frame.text(area, colour, face, rtl, at, length): begin
             end
         end match
     end for
@@ -260,11 +262,12 @@ test_rings_are_outset: (inout each: test.case) -> none =
     for item, index in drawn do
         match item.kind
             frame.fill(area, colour): test.failure(each, "no fill is drawn")
-            frame.outline(area, colour): begin
+            frame.outline(area, colour, thick): begin
                 want := expected[index]
                 test.check(each, area.x == want.x and area.y == want.y and area.width == want.width and area.height == want.height, "each outline is where the state table puts it")
             end
-            frame.text(area, clip, colour, face, at, length): test.failure(each, "no text is drawn")
+            frame.line(start, stop, colour, thick): test.failure(each, "no line is drawn")
+            frame.text(area, colour, face, rtl, at, length): test.failure(each, "no text is drawn")
         end match
     end for
     --  On one bit, a pixel of the surface parts the focus rule from

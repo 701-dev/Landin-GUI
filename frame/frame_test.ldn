@@ -42,8 +42,8 @@ test_a_frame_without_a_loop: (inout each: test.case) -> none =
     test.equal_u64(each, s.number, 1)
     test.equal_u64(each, u64(lenof s.events), 2)
     test.check(each, appear(s, ok, ident.root(), true), "the button is placed")
-    test.check(each, draw(s, (widget: ok, kind: fill(area: box(0, 0, 40, 12), colour: token(2)))), "the face is drawn")
-    test.check(each, draw(s, (widget: ok, kind: outline(area: box(0, 0, 40, 12), colour: token(3)))), "the frame is drawn")
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 40, 12), colour: token(2)))), "the face is drawn")
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: outline(area: box(0, 0, 40, 12), colour: token(3), width: 1))), "the frame is drawn")
     test.check(each, describe(s, ok, ident.root(), role_button, state_focusable, box(0, 0, 40, 12), "OK"), "the button is described")
     finish(s)
     test.check(each, not s.open, "the frame is closed")
@@ -272,8 +272,8 @@ test_full_lists_refuse: (inout each: test.case) -> none =
     test.check(each, appear(s, one, ident.root(), false), "one fits")
     test.check(each, appear(s, two, ident.root(), false), "two fit")
     test.check(each, not appear(s, three, ident.root(), false), "the third widget is refused")
-    test.check(each, draw(s, (widget: one, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "one command fits")
-    test.check(each, not draw(s, (widget: two, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "the second is refused")
+    test.check(each, draw(s, (widget: one, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "one command fits")
+    test.check(each, not draw(s, (widget: two, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "the second is refused")
     test.check(each, describe(s, one, ident.root(), role_label, states(0), box(0, 0, 1, 1), "Name"), "a name of four bytes fits")
     test.check(each, describe(s, two, ident.root(), role_label, states(0), box(0, 0, 1, 1), "X"), "a node whose name does not fit is kept")
     test.check(each, not describe(s, three, ident.root(), role_label, states(0), box(0, 0, 1, 1), ""), "the third node is refused")
@@ -312,7 +312,7 @@ test_the_snapshot_survives_the_arena: (inout each: test.case) -> none =
     --  shown one is still the first frame's, whole.
     start(s, no_events, instant(0))
     _ = appear(s, other, ident.root(), false)
-    _ = draw(s, (widget: other, kind: fill(area: box(0, 0, 8, 8), colour: token(1))))
+    _ = draw(s, (widget: other, clip: everywhere, kind: fill(area: box(0, 0, 8, 8), colour: token(1))))
     _ = describe(s, other, ident.root(), role_label, states(0), box(0, 0, 8, 8), "Replaced")
     _ = describe(s, other, ident.root(), role_label, states(0), box(0, 0, 8, 8), "Twice")
     during := shown(s)
@@ -408,7 +408,7 @@ test_nothing_outside_a_frame: (inout each: test.case) -> none =
     ok := named("ok")
     test.check(each, not appear(s, ok, ident.root(), true), "no widget before the first frame")
     test.check(each, not keeps(s, ok), "no record before the first frame")
-    test.check(each, not draw(s, (widget: ok, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "no command")
+    test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "no command")
     test.check(each, not describe(s, ok, ident.root(), role_button, states(0), box(0, 0, 1, 1), "OK"), "no node")
     test.check(each, not focus(s, ok), "no request")
     wake_at(s, instant(1))
@@ -555,20 +555,20 @@ test_text_runs_and_values: (inout each: test.case) -> none =
     --  Until a frame starts after lettering is given, every run is
     --  refused.
     start(s, no_events, instant(0))
-    test.check(each, not write(s, ok, area, area, token(1), 0, "OK"), "without lettering a run is refused")
-    test.check(each, not write(s, ok, area, area, token(1), 0, ""), "even an empty one")
-    test.check(each, not draw(s, (widget: ok, kind: text(area: area, clip: area, colour: token(1), face: 0, at: 0, length: 1))), "draw adds no run of text")
+    test.check(each, not write(s, ok, area, area, token(1), 0, false, "OK"), "without lettering a run is refused")
+    test.check(each, not write(s, ok, area, area, token(1), 0, false, ""), "even an empty one")
+    test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: text(area: area, colour: token(1), face: 0, right_to_left: false, at: 0, length: 1))), "draw adds no run of text")
     lettering(s, lettered)
-    test.check(each, not write(s, ok, area, area, token(1), 0, "OK"), "lettering takes effect when the next frame starts")
+    test.check(each, not write(s, ok, area, area, token(1), 0, false, "OK"), "lettering takes effect when the next frame starts")
     test.equal_u64(each, u64(s.report.commands_refused), 4)
     test.check(each, not value(s, ok, "x"), "a value needs a node")
     test.equal_u64(each, u64(s.report.names_cut), 1)
     finish(s)
     start(s, no_events, instant(1))
-    test.check(each, write(s, ok, area, area, token(1), 0, "OK"), "a run is written")
-    test.check(each, write(s, ok, box(16, 0, 24, 10), area, token(1), 0, "abc"), "and another")
-    test.check(each, not write(s, ok, box(40, 0, 16, 10), area, token(1), 0, "de"), "a run past the lettering is refused whole")
-    test.check(each, write(s, ok, box(40, 0, 8, 10), area, token(1), 0, "d"), "one that fits still is written")
+    test.check(each, write(s, ok, area, area, token(1), 0, false, "OK"), "a run is written")
+    test.check(each, write(s, ok, box(16, 0, 24, 10), area, token(1), 0, false, "abc"), "and another")
+    test.check(each, not write(s, ok, box(40, 0, 16, 10), area, token(1), 0, false, "de"), "a run past the lettering is refused whole")
+    test.check(each, write(s, ok, box(40, 0, 8, 10), area, token(1), 0, false, "d"), "one that fits still is written")
     test.equal_u64(each, u64(s.report.commands_refused), 1)
     test.check(each, describe(s, ok, ident.root(), role_text_field, state_focusable, area, "Name"), "a field is described")
     test.check(each, value(s, ok, "Ada"), "with its value")
@@ -583,10 +583,11 @@ test_text_runs_and_values: (inout each: test.case) -> none =
     test.equal_u64(each, u64(lenof list), 3)
     match list[1].kind
         fill(at, colour): test.failure(each, "a run is text")
-        outline(at, colour): test.failure(each, "a run is text")
-        text(at, clip, colour, face, first, length): begin
+        outline(at, colour, thick): test.failure(each, "a run is text")
+        line(start, stop, colour, thick): test.failure(each, "a run is text")
+        text(at, colour, face, rtl, first, length): begin
             test.check(each, first == 2 and length == 3, "the run says where its bytes are")
-            test.check(each, at.x == 16 and clip.width == 16, "with its pen and its clip")
+            test.check(each, at.x == 16 and list[1].clip.width == 16, "with its pen and its clip")
         end
     end match
     view := shown(s)
@@ -597,9 +598,79 @@ test_text_runs_and_values: (inout each: test.case) -> none =
     --  The next frame resets the lettering with the arena.
     start(s, no_events, instant(2))
     test.equal_u64(each, u64(lenof letters(s)), 0)
-    test.check(each, write(s, ok, area, area, token(1), 0, "OKabcd"), "the whole lettering is free again")
+    test.check(each, write(s, ok, area, area, token(1), 0, false, "OKabcd"), "the whole lettering is free again")
     refuse_text(s, 2)
     test.equal_u64(each, u64(s.report.text_refused), 2)
     test.check(each, not clean(s.report), "text refused is a refusal")
     finish(s)
 end test_text_runs_and_values
+
+--  The clip of the frame's command at `index`.
+clip_of: (s: session, index: usize) -> (shown: rect) =
+    list := commands(s)
+    shown = list[index].clip
+end clip_of
+
+--  Whether two rectangles are the same.
+same_rect: (a: rect, b: rect) -> (yes: bool) =
+    yes = a.x == b.x and a.y == b.y and a.width == b.width and a.height == b.height
+end same_rect
+
+test_clips_nest_within_their_bound: (inout each: test.case) -> none =
+    mut store: [2]entry = zeroed
+    mut roster: [2]widget = zeroed
+    mut drawn: [16]command = zeroed
+    mut nodes_a: [2]node = zeroed
+    mut text_a: [8]u8 = zeroed
+    mut nodes_b: [2]node = zeroed
+    mut text_b: [8]u8 = zeroed
+    mut letters: [16]u8 = zeroed
+    mut s := over(store, roster, drawn, nodes_a, text_a, nodes_b, text_b, 0)
+    lettering(s, letters)
+    ok := named("ok")
+    test.check(each, not clip(s, box(0, 0, 10, 10)), "no clip outside a frame")
+    start(s, no_events, instant(0))
+    --  With no clip open a command is shown inside what it was given.
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 100, 100), colour: token(1)))), "a fill with no clip")
+    test.check(each, same_rect(clip_of(s, 0), everywhere), "is shown everywhere")
+    --  Each clip is cut by the clips around it, and a command by all.
+    test.check(each, clip(s, box(10, 10, 80, 80)), "a clip opens")
+    test.check(each, clip(s, box(0, 20, 50, 100)), "a clip opens inside it")
+    test.check(each, same_rect(clipped(s, everywhere), box(10, 20, 40, 70)), "the inner clip is cut by the outer")
+    test.check(each, draw(s, (widget: ok, clip: box(30, 0, 100, 25), kind: outline(area: box(0, 0, 100, 100), colour: token(1), width: 2))), "an outline inside both")
+    test.check(each, same_rect(clip_of(s, 1), box(30, 20, 20, 5)), "is shown where all three meet")
+    test.check(each, write(s, ok, box(12, 22, 30, 10), everywhere, token(1), 0, true, "abc"), "a run inside both")
+    test.check(each, same_rect(clip_of(s, 2), box(10, 20, 40, 70)), "is cut by the clips as any command is")
+    test.check(each, unclip(s), "the inner clip closes")
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: line(start: (x: 0, y: 0), stop: (x: 99, y: 0), colour: token(1), width: 1))), "a line inside the outer")
+    test.check(each, same_rect(clip_of(s, 3), box(10, 10, 80, 80)), "is shown inside the outer alone")
+    test.check(each, unclip(s), "the outer clip closes")
+    test.check(each, not unclip(s), "with none open, closing is refused")
+    test.equal_u64(each, u64(s.report.clips_refused), 1)
+    --  Clips nest `clip_depth` deep; the next is refused, and so is
+    --  every command until it closes, so nothing is drawn where its clip
+    --  could not be kept.
+    for index in usize(0)..<clip_depth do
+        test.check(each, clip(s, box(i32(index), 0, 100, 100)), "a clip within the bound opens")
+    end for
+    test.check(each, not clip(s, box(50, 50, 1, 1)), "the clip past the bound is refused")
+    test.check(each, not clip(s, box(50, 50, 1, 1)), "and one inside it")
+    test.equal_u64(each, u64(s.report.clips_refused), 3)
+    test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "a command under a refused clip is refused")
+    test.check(each, not write(s, ok, box(0, 0, 8, 8), everywhere, token(1), 0, false, "d"), "and a run")
+    test.equal_u64(each, u64(s.report.commands_refused), 2)
+    test.check(each, unclip(s) and unclip(s), "the refused clips close")
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "under the deepest clip a command is drawn again")
+    test.check(each, same_rect(clip_of(s, 4), box(7, 0, 93, 100)), "inside the deepest clip")
+    --  An outline or a line needs a positive width.
+    test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: outline(area: box(0, 0, 4, 4), colour: token(1), width: 0))), "an outline of no width is refused")
+    test.check(each, not draw(s, (widget: ok, clip: everywhere, kind: line(start: (x: 0, y: 0), stop: (x: 4, y: 4), colour: token(1), width: -1))), "a line of negative width is refused")
+    test.check(each, not clean(s.report), "a refused clip is a refusal")
+    finish(s)
+    --  The clips still open end with the frame.
+    start(s, no_events, instant(1))
+    test.check(each, draw(s, (widget: ok, clip: everywhere, kind: fill(area: box(0, 0, 1, 1), colour: token(1)))), "the next frame starts with no clip")
+    test.check(each, same_rect(clip_of(s, 0), everywhere), "and nothing cut")
+    test.check(each, clean(s.report), "and a clean report")
+    finish(s)
+end test_clips_nest_within_their_bound
