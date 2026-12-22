@@ -6,13 +6,13 @@ line budget.  What `item.py status` says is not repeated here.
 
 ## Agents
 
-- `R4.10`: `325699a1-8794-4042-a76c-c3a46084c726` on `epycmicro` (`claude/claude-opus-5-5` medium `bypassPermissions`), cwd `/home/jan/src/Landin-GUI-r4-10`.
+- `record-q132-q133`: `323eca11-39b0-4f19-9e5f-0224b2fdc333` on `epycmicro` (`claude/claude-opus-5-5` medium `bypassPermissions`), cwd `/home/jan/src/Landin-GUI-record-q132-q133`.
 
 ## Order
 
 - Each item gates alone (Q-1 default).
-- Phase R4 (`846cfd5dc0ee`): `R4.10` active (`Review: required`); `R4.20` blocked on `Q-133` (Jan asked about Landin R33 / moving rasterization out like text); `R4.30` and `R4.40` blocked waiting on Landin release (`Q-132` answered "1. Wait for Landin", verbatim recording pending).
+- Phase R4: `R4.10` complete (`fe9c2f828ebb`); `R4.20`, `R4.30`, `R4.40` blocked waiting on Landin releases (`Q-133` Option 2, `Q-132` Option 1; recording via `record-q132-q133`).
 
 ## Owed
 
-- Record `Q-132` verbatim answer ("1. Wait for Landin") via a `--work` item (can batch with `Q-133` once Jan confirms).
+(none)
