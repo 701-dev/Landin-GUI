@@ -1,0 +1,3 @@
+Gate: passed on tree e10d0388dceae6a1e05c4f40c59a0fc1991f52e3 at 2026-12-22T16:16Z
+Commands: scripts/py check.py; scripts/py -m unittest discover -s scripts/tests; scripts/refine fmt --check .; scripts/refine build; scripts/refine test
+Candidate: record-q132-q133 (record-q132-q133)
